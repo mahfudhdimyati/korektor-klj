@@ -1953,6 +1953,36 @@ ATURAN PEMBACAAN KETAT:
                 MTs Nurul Huda Jambu (085640104020)
               </p>
 
+              <div className="mt-3 pt-2.5 border-t border-slate-100">
+                <div className="text-[10px] font-extrabold tracking-widest text-slate-400 uppercase mb-2">
+                  TENTANG PENGEMBANG
+                </div>
+                <div className="flex items-center justify-center gap-2">
+                  <a
+                    href="https://web.facebook.com/mahfudh.dimyati"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-xs font-bold transition-all"
+                  >
+                    <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M22 12c0-5.523-4.477-10-10-10S2 6.477 2 12c0 4.991 3.657 9.128 8.438 9.878v-6.987h-2.54V12h2.54V9.797c0-2.506 1.492-3.89 3.777-3.89 1.094 0 2.238.195 2.238.195v2.46h-1.26c-1.243 0-1.63.771-1.63 1.562V12h2.773l-.443 2.89h-2.33v6.988C18.343 21.128 22 16.991 22 12z" />
+                    </svg>
+                    <span>Facebook</span>
+                  </a>
+                  <a
+                    href="https://www.youtube.com/@SuaraPenaSandiPurnama"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all"
+                  >
+                    <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
+                    </svg>
+                    <span>YouTube</span>
+                  </a>
+                </div>
+              </div>
+
               <form onSubmit={handleVerifyPin} className="mt-5 space-y-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1.5">
@@ -2015,7 +2045,7 @@ ATURAN PEMBACAAN KETAT:
                       setGateTeacherName(e.target.value);
                       if (gateProfileError) setGateProfileError('');
                     }}
-                    placeholder="Contoh: Ahmad Fauzi, S.Pd."
+                    placeholder="Contoh: Mahfudh, S.Pd.I."
                     autoFocus
                     className="w-full px-3.5 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:border-emerald-600 focus:outline-none"
                   />
@@ -2055,7 +2085,7 @@ ATURAN PEMBACAAN KETAT:
       }
 
       return (
-        <div className="min-h-screen bg-slate-100/80 text-slate-800 flex flex-col font-sans pb-32 md:pb-6">
+        <div className="min-h-screen bg-slate-100/80 text-slate-800 flex flex-col font-sans pb-24 md:pb-6">
           {toast && (
             <div
               className={`no-print fixed top-4 left-1/2 -translate-x-1/2 sm:left-auto sm:right-5 sm:translate-x-0 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl border text-xs sm:text-sm font-semibold max-w-[92vw] ${
@@ -2233,7 +2263,7 @@ ATURAN PEMBACAAN KETAT:
             </div>
           </header>
 
-          <nav className="no-print md:hidden fixed bottom-4 inset-x-3 z-40 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.14)] grid grid-cols-4 overflow-hidden">
+          <nav className="no-print md:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_16px_rgba(0,0,0,0.06)] grid grid-cols-4 pb-[env(safe-area-inset-bottom)]">
             {navItems.map((nav) => {
               const isActive = activeTab === nav.id;
               return (
