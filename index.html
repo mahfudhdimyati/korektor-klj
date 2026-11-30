@@ -1,0 +1,3158 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#065f46" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="KLJ" />
+  <title>Korektor Lembar Jawaban (KLJ) - Mahfudh, S.Pd.I., Gr.</title>
+
+  <link id="app-favicon" rel="icon" type="image/png" href="./icon_aplikasi.png" />
+  <link id="app-touch-icon" rel="apple-touch-icon" href="./icon_aplikasi.png" />
+
+  <script>
+    (function setupAppIconManifest() {
+      try {
+        var baseUrl = window.location.href.split('?')[0].split('#')[0];
+        var folderUrl = baseUrl.substring(0, baseUrl.lastIndexOf('/') + 1);
+        var appIconPng = folderUrl + 'icon_aplikasi.png';
+        var appIconJpg = folderUrl + 'icon_aplikasi.jpg';
+
+        function applyManifest(iconUrl, mimeType) {
+          var fav = document.getElementById('app-favicon');
+          var touch = document.getElementById('app-touch-icon');
+          if (fav) { fav.href = iconUrl; fav.type = mimeType; }
+          if (touch) { touch.href = iconUrl; }
+
+          var oldManifest = document.getElementById('dynamic-pwa-manifest');
+          if (oldManifest) oldManifest.remove();
+
+          var manifest = {
+            name: 'Korektor Lembar Jawaban (KLJ) - Mahfudh, S.Pd.I., Gr.',
+            short_name: 'KLJ',
+            start_url: folderUrl,
+            scope: folderUrl,
+            display: 'standalone',
+            background_color: '#065f46',
+            theme_color: '#065f46',
+            icons: [
+              { src: iconUrl, sizes: '192x192', type: mimeType, purpose: 'any' },
+              { src: iconUrl, sizes: '512x512', type: mimeType, purpose: 'any' }
+            ]
+          };
+
+          var jsonStr = JSON.stringify(manifest);
+          var base64Manifest = btoa(unescape(encodeURIComponent(jsonStr)));
+          var link = document.createElement('link');
+          link.id = 'dynamic-pwa-manifest';
+          link.rel = 'manifest';
+          link.href = 'data:application/manifest+json;base64,' + base64Manifest;
+          document.head.appendChild(link);
+        }
+
+        applyManifest(appIconPng, 'image/png');
+        var probePng = new Image();
+        probePng.onload = function () { applyManifest(appIconPng, 'image/png'); };
+        probePng.onerror = function () {
+          var probeJpg = new Image();
+          probeJpg.onload = function () { applyManifest(appIconJpg, 'image/jpeg'); };
+          probeJpg.src = appIconJpg;
+        };
+        probePng.src = appIconPng;
+      } catch (e) {
+        console.warn('PWA manifest setup skipped:', e);
+      }
+    })();
+  </script>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style>
+    @media print {
+      body { background: white !important; margin: 0 !important; padding: 0 !important; }
+      .no-print { display: none !important; }
+      .print-area {
+        box-shadow: none !important; border: none !important;
+        margin: 0 !important; padding: 0 !important;
+        width: 100% !important; max-width: 100% !important;
+      }
+    }
+  </style>
+</head>
+<body class="bg-slate-100/80 text-slate-800 antialiased">
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useMemo, useRef, useCallback } = React;
+
+    // =========================================================================
+    // URL PEMANTAU PENGGUNA (GERBANG LAPISAN 2 -> TAB DAFTAR_PENGGUNA)
+    // Tempelkan URL Web App Apps Script milik Pengembang di dalam tanda kutip:
+    // =========================================================================
+    const DEVELOPER_MONITOR_WEBHOOK_URL = '';
+
+    const LucideIcon = ({ name, className = "w-4 h-4" }) => {
+      const spanRef = useRef(null);
+      useEffect(() => {
+        if (spanRef.current && window.lucide) {
+          spanRef.current.innerHTML = `<i data-lucide="${name}" class="${className}"></i>`;
+          window.lucide.createIcons({ root: spanRef.current });
+        }
+      }, [name, className]);
+      return <span ref={spanRef} className="inline-flex items-center justify-center shrink-0" />;
+    };
+
+    const PinDeveloperAvatar = () => {
+      const candidates = ['./icon_pin.png', './icon_pin.png.png', './icon_pin.jpg', './icon_pin.jpeg'];
+      const [attempt, setAttempt] = useState(0);
+      const [failedAll, setFailedAll] = useState(false);
+
+      if (failedAll) {
+        return (
+          <div className="w-20 h-20 bg-emerald-100 text-emerald-700 rounded-full flex items-center justify-center mx-auto mb-3 shadow-inner border-4 border-emerald-200">
+            <LucideIcon name="lock" className="w-9 h-9" />
+          </div>
+        );
+      }
+
+      return (
+        <div className="relative w-24 h-24 mx-auto mb-3">
+          <img
+            src={candidates[attempt]}
+            alt="Mahfudh, S.Pd.I., Gr."
+            onError={() => {
+              if (attempt + 1 < candidates.length) setAttempt((a) => a + 1);
+              else setFailedAll(true);
+            }}
+            className="w-24 h-24 rounded-full object-cover border-4 border-emerald-500 shadow-lg bg-emerald-50"
+          />
+          <span
+            title="Terkunci dengan PIN"
+            className="absolute bottom-0 right-0 w-7 h-7 rounded-full bg-emerald-700 text-white flex items-center justify-center border-2 border-white shadow-sm"
+          >
+            <LucideIcon name="lock" className="w-3.5 h-3.5" />
+          </span>
+        </div>
+      );
+    };
+
+    const SAMPLE_KEY_STRING = 'BACABABBAADBCABACDBCDABACDBACABACDBCDABACDBAC';
+
+    // Kode Google Apps Script 3 Tab Dinamis (MASTER_DATA, DASHBOARD_ANALISIS, DAFTAR_PENGGUNA)
+    const APPS_SCRIPT_SNIPPET = `function doPost(e) {
+  try {
+    var payload = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var action = payload.action || 'save_scores';
+    var timestamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'dd/MM/yyyy HH:mm:ss');
+
+    if (action === 'register_user') {
+      var userSheet = getOrCreateUserSheet_(ss);
+      var namaGuru = (payload.teacherName || '-').toString().trim();
+      var madrasah = (payload.schoolName || '-').toString().trim();
+      var deviceInfo = (payload.deviceInfo || '-').toString().trim();
+      var lastRow = userSheet.getLastRow();
+      var isDuplicate = false;
+      if (lastRow > 1) {
+        var existing = userSheet.getRange(2, 2, lastRow - 1, 2).getValues();
+        for (var i = 0; i < existing.length; i++) {
+          if (existing[i][0].toString().toLowerCase() === namaGuru.toLowerCase() &&
+              existing[i][1].toString().toLowerCase() === madrasah.toLowerCase()) {
+            isDuplicate = true;
+            userSheet.getRange(i + 2, 4).setValue(timestamp);
+            break;
+          }
+        }
+      }
+      if (!isDuplicate) userSheet.appendRow([timestamp, namaGuru, madrasah, timestamp, deviceInfo]);
+      return jsonResponse_({ status: 'success', action: 'register_user' });
+    }
+
+    var masterSheet = getOrCreateMasterSheet_(ss);
+    var dashSheet = getOrCreateDashboardSheet_(ss);
+
+    if (action === 'init_class_mapel') {
+      var kelasBaru = (payload.classInfo || '').toString().trim().toUpperCase();
+      var mapelBaru = (payload.subjectName || '').toString().trim().toUpperCase();
+      var kkmBaru = Number(payload.kkm) || 75;
+      registerClassMapelOption_(dashSheet, kelasBaru, mapelBaru, kkmBaru);
+      return jsonResponse_({ status: 'success', action: 'init_class_mapel' });
+    }
+
+    var examName = (payload.examName || 'Asesmen').toString().trim();
+    var mapel = (payload.subjectName || 'UMUM').toString().trim().toUpperCase();
+    var kelasGlobal = (payload.classInfo || 'SEMUA').toString().trim().toUpperCase();
+    var kkm = Number(payload.kkm) || 75;
+    var records = payload.records || [];
+
+    if (records.length === 0) return jsonResponse_({ status: 'error', message: 'Data kosong' });
+
+    var rowsToAppend = [];
+    var uniqueClasses = {};
+
+    records.forEach(function (r) {
+      var kelasSiswa = (r.kelas && r.kelas !== '-' ? r.kelas : kelasGlobal).toString().trim().toUpperCase();
+      uniqueClasses[kelasSiswa] = true;
+      var finalScore = Number(r.finalScore) || 0;
+      var status = finalScore >= kkm ? 'TUNTAS' : 'REMEDIAL';
+      var jwbList = Array.isArray(r.jawabanList) ? r.jawabanList : [];
+      var benarFlags = Array.isArray(r.benarFlags) ? r.benarFlags : [];
+
+      var row = [
+        timestamp, examName, kelasSiswa, mapel, r.nomor_peserta || '-',
+        r.nama_siswa || '-', Number(r.correct) || 0, Number(r.wrong) || 0,
+        Number(r.empty) || 0, Number(r.pgScore) || 0, Number(r.essayScore) || 0,
+        finalScore, kkm, status
+      ];
+      for (var q = 0; q < 60; q++) {
+        row.push(benarFlags[q] === 1 ? 1 : (q < jwbList.length ? 0 : ''));
+      }
+      row.push(jwbList.join(','));
+      rowsToAppend.push(row);
+    });
+
+    var startRow = masterSheet.getLastRow() + 1;
+    masterSheet.getRange(startRow, 1, rowsToAppend.length, rowsToAppend[0].length).setValues(rowsToAppend);
+
+    Object.keys(uniqueClasses).forEach(function (kls) {
+      registerClassMapelOption_(dashSheet, kls, mapel, kkm);
+    });
+
+    return jsonResponse_({ status: 'success', inserted: rowsToAppend.length });
+  } catch (err) {
+    return jsonResponse_({ status: 'error', message: err.toString() });
+  }
+}
+
+function getOrCreateUserSheet_(ss) {
+  var sheet = ss.getSheetByName('DAFTAR_PENGGUNA');
+  if (!sheet) {
+    sheet = ss.insertSheet('DAFTAR_PENGGUNA');
+    sheet.appendRow(['Waktu Daftar Pertama', 'Nama Guru', 'Asal Madrasah / Sekolah', 'Akses Terakhir', 'Perangkat']);
+    sheet.getRange('A1:E1').setFontWeight('bold').setBackground('#065f46').setFontColor('#ffffff');
+    sheet.setFrozenRows(1);
+    sheet.autoResizeColumns(1, 5);
+  }
+  return sheet;
+}
+
+function getOrCreateMasterSheet_(ss) {
+  var sheet = ss.getSheetByName('MASTER_DATA');
+  if (!sheet) {
+    sheet = ss.insertSheet('MASTER_DATA');
+    var headers = ['Waktu Kirim', 'Judul Ujian', 'Kelas', 'Mata Pelajaran', 'No. Peserta', 'Nama Siswa', 'Benar', 'Salah', 'Kosong', 'Skor PG', 'Skor Uraian', 'Nilai Akhir', 'KKM', 'Status'];
+    for (var q = 1; q <= 60; q++) headers.push('B' + q);
+    headers.push('Rincian Jawaban');
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#0f766e').setFontColor('#ffffff');
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function getOrCreateDashboardSheet_(ss) {
+  var sheet = ss.getSheetByName('DASHBOARD_ANALISIS');
+  if (!sheet) {
+    sheet = ss.insertSheet('DASHBOARD_ANALISIS');
+    sheet.getRange('A1').setValue('DASHBOARD REKAP NILAI, ANALISIS BUTIR SOAL & REMEDIAL').setFontSize(14).setFontWeight('bold').setFontColor('#065f46');
+    sheet.getRange('A2').setValue('Pilih Kelas & Mata Pelajaran pada sel kuning di bawah; seluruh tabel otomatis menyesuaikan.').setFontStyle('italic').setFontColor('#475569');
+    sheet.getRange('A4').setValue('PILIH KELAS:').setFontWeight('bold');
+    sheet.getRange('B4').setValue('VIII').setBackground('#fef08a').setFontWeight('bold').setBorder(true, true, true, true, false, false);
+    sheet.getRange('D4').setValue('PILIH MAPEL:').setFontWeight('bold');
+    sheet.getRange('E4').setValue('INFORMATIKA').setBackground('#fef08a').setFontWeight('bold').setBorder(true, true, true, true, false, false);
+    sheet.getRange('G4').setValue('KKM AKTIF:').setFontWeight('bold');
+    sheet.getRange('H4').setValue(75).setBackground('#fef08a').setFontWeight('bold').setBorder(true, true, true, true, false, false);
+    sheet.getRange('Z1').setValue('DAFTAR_KELAS').setFontWeight('bold');
+    sheet.getRange('AA1').setValue('DAFTAR_MAPEL').setFontWeight('bold');
+    sheet.getRange('Z2').setValue('VIII');
+    sheet.getRange('AA2').setValue('INFORMATIKA');
+
+    var ruleKelas = SpreadsheetApp.newDataValidation().requireValueInRange(sheet.getRange('Z2:Z100'), true).build();
+    var ruleMapel = SpreadsheetApp.newDataValidation().requireValueInRange(sheet.getRange('AA2:AA100'), true).build();
+    sheet.getRange('B4').setDataValidation(ruleKelas);
+    sheet.getRange('E4').setDataValidation(ruleMapel);
+
+    sheet.getRange('A6').setValue('1. REKAP NILAI SISWA').setFontWeight('bold').setFontSize(11);
+    sheet.getRange('A7:I7').setValues([['No. Peserta', 'Nama Siswa', 'Benar', 'Salah', 'Kosong', 'Skor PG', 'Uraian', 'Nilai Akhir', 'Status']]).setFontWeight('bold').setBackground('#0f766e').setFontColor('#ffffff');
+    sheet.getRange('A8').setFormula('=IFERROR(QUERY(MASTER_DATA!C2:N; "SELECT E, F, G, H, I, J, K, L, N WHERE C = \\'"&B4&"\\' AND D = \\'"&E4&"\\' ORDER BY F ASC"; 0); "Belum ada data untuk Kelas & Mapel ini")');
+
+    sheet.getRange('K6').setValue('2. DAFTAR SISWA REMEDIAL (Nilai < KKM)').setFontWeight('bold').setFontSize(11).setFontColor('#b91c1c');
+    sheet.getRange('K7:N7').setValues([['No. Peserta', 'Nama Siswa', 'Nilai Akhir', 'Kurang Poin']]).setFontWeight('bold').setBackground('#b91c1c').setFontColor('#ffffff');
+    sheet.getRange('K8').setFormula('=IFERROR(QUERY(MASTER_DATA!C2:N; "SELECT E, F, L, ("&H4&" - L) WHERE C = \\'"&B4&"\\' AND D = \\'"&E4&"\\' AND L < "&H4&" ORDER BY L ASC"; 0); "Semua siswa tuntas")');
+
+    sheet.getRange('P6').setValue('3. ANALISIS BUTIR SOAL (No. 1 - 60)').setFontWeight('bold').setFontSize(11).setFontColor('#1d4ed8');
+    sheet.getRange('P7:T7').setValues([['No. Soal', 'Jml Benar', 'Jml Peserta', 'Daya Serap (%)', 'Kategori']]).setFontWeight('bold').setBackground('#1d4ed8').setFontColor('#ffffff');
+
+    var anFormulas = [];
+    for (var q = 1; q <= 60; q++) {
+      var colLetter = columnToLetter_(14 + q);
+      var rIdx = 7 + q;
+      var fBenar = '=COUNTIFS(MASTER_DATA!$C$2:$C; $B$4; MASTER_DATA!$D$2:$D; $E$4; MASTER_DATA!$' + colLetter + '$2:$' + colLetter + '; 1)';
+      var fPeserta = '=COUNTIFS(MASTER_DATA!$C$2:$C; $B$4; MASTER_DATA!$D$2:$D; $E$4; MASTER_DATA!$' + colLetter + '$2:$' + colLetter + '; "<>")';
+      var fPersen = '=IF(R' + rIdx + '=0; 0; ROUND((Q' + rIdx + '/R' + rIdx + ')*100; 0))';
+      var fKat = '=IF(R' + rIdx + '=0; "-"; IF(S' + rIdx + '>70; "Mudah"; IF(S' + rIdx + '>=30; "Sedang"; "Sulit / Evaluasi")))';
+      anFormulas.push(['Soal ' + q, fBenar, fPeserta, fPersen, fKat]);
+    }
+    sheet.getRange(8, 16, 60, 5).setValues(anFormulas);
+    sheet.autoResizeColumns(1, 20);
+  }
+  return sheet;
+}
+
+function registerClassMapelOption_(dashSheet, kelas, mapel, kkm) {
+  if (kelas) {
+    var kValues = dashSheet.getRange('Z2:Z100').getValues().flat().filter(String);
+    if (kValues.indexOf(kelas) === -1) dashSheet.getRange(kValues.length + 2, 26).setValue(kelas);
+    dashSheet.getRange('B4').setValue(kelas);
+  }
+  if (mapel) {
+    var mValues = dashSheet.getRange('AA2:AA100').getValues().flat().filter(String);
+    if (mValues.indexOf(mapel) === -1) dashSheet.getRange(mValues.length + 2, 27).setValue(mapel);
+    dashSheet.getRange('E4').setValue(mapel);
+  }
+  if (kkm) dashSheet.getRange('H4').setValue(kkm);
+}
+
+function columnToLetter_(column) {
+  var temp, letter = '';
+  while (column > 0) {
+    temp = (column - 1) % 26;
+    letter = String.fromCharCode(temp + 65) + letter;
+    column = (column - temp - 1) / 26;
+  }
+  return letter;
+}
+
+function jsonResponse_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}`;
+
+    const DEMO_SCAN_RESULT = {
+      nama_siswa: 'Najwa Khoirina Latifah',
+      nomor_peserta: '103/IXB/PSAS/Des/2026',
+      kelas: 'IX B',
+      mata_pelajaran: 'Bahasa Jawa',
+      jawaban: [
+        { no: 1, pilih: 'B', status: 'yakin', catatan: '' },
+        { no: 2, pilih: 'A', status: 'yakin', catatan: '' },
+        { no: 3, pilih: 'D', status: 'yakin', catatan: '' },
+        { no: 4, pilih: 'C', status: 'yakin', catatan: '' },
+        { no: 5, pilih: 'A', status: 'yakin', catatan: '' },
+        { no: 6, pilih: 'B', status: 'yakin', catatan: '' },
+        { no: 7, pilih: 'C', status: 'yakin', catatan: '' },
+        { no: 8, pilih: 'A', status: 'yakin', catatan: '' },
+        { no: 9, pilih: 'C', status: 'yakin', catatan: '' },
+        { no: 10, pilih: 'C', status: 'yakin', catatan: '' },
+        { no: 11, pilih: 'D', status: 'yakin', catatan: '' },
+        { no: 12, pilih: 'B', status: 'yakin', catatan: '' },
+        { no: 13, pilih: 'A', status: 'yakin', catatan: '' },
+        { no: 14, pilih: 'B', status: 'yakin', catatan: '' },
+        { no: 15, pilih: 'B', status: 'ragu', catatan: 'Coretan pada A, memilih B' },
+        { no: 16, pilih: 'A', status: 'yakin', catatan: '' },
+        { no: 17, pilih: 'C', status: 'yakin', catatan: '' },
+        { no: 18, pilih: 'C', status: 'yakin', catatan: '' },
+        { no: 19, pilih: 'A', status: 'yakin', catatan: '' },
+        { no: 20, pilih: 'D', status: 'yakin', catatan: '' },
+        { no: 21, pilih: 'D', status: 'yakin', catatan: '' },
+        { no: 22, pilih: 'D', status: 'yakin', catatan: '' },
+        { no: 23, pilih: 'B', status: 'yakin', catatan: '' },
+        { no: 24, pilih: 'A', status: 'yakin', catatan: '' },
+        { no: 25, pilih: 'D', status: 'yakin', catatan: '' },
+        { no: 26, pilih: 'A', status: 'yakin', catatan: '' },
+        { no: 27, pilih: 'B', status: 'yakin', catatan: '' },
+        { no: 28, pilih: 'C', status: 'yakin', catatan: '' },
+        { no: 29, pilih: 'D', status: 'yakin', catatan: '' },
+        { no: 30, pilih: 'A', status: 'yakin', catatan: '' },
+        { no: 31, pilih: 'B', status: 'yakin', catatan: '' },
+        { no: 32, pilih: 'D', status: 'yakin', catatan: '' },
+        { no: 33, pilih: 'C', status: 'yakin', catatan: '' },
+        { no: 34, pilih: 'A', status: 'yakin', catatan: '' },
+        { no: 35, pilih: 'B', status: 'yakin', catatan: '' },
+        { no: 36, pilih: 'C', status: 'yakin', catatan: '' },
+        { no: 37, pilih: 'A', status: 'yakin', catatan: '' },
+        { no: 38, pilih: 'B', status: 'yakin', catatan: '' },
+        { no: 39, pilih: 'B', status: 'yakin', catatan: '' },
+        { no: 40, pilih: 'B', status: 'yakin', catatan: '' },
+        { no: 41, pilih: 'C', status: 'yakin', catatan: '' },
+        { no: 42, pilih: 'A', status: 'yakin', catatan: '' },
+        { no: 43, pilih: 'A', status: 'yakin', catatan: '' },
+        { no: 44, pilih: 'D', status: 'yakin', catatan: '' },
+        { no: 45, pilih: 'B', status: 'yakin', catatan: '' },
+      ],
+    };
+
+    const DemoSheetPreview = ({ activeOptions }) => (
+      <div className="bg-white border border-slate-300 rounded-xl p-3 sm:p-4 shadow-inner text-xs font-serif text-slate-800 select-none w-full">
+        <div className="border-b-2 border-slate-800 pb-2 mb-2.5">
+          <div className="grid grid-cols-3 gap-1 text-[11px]">
+            <div className="text-slate-500">Nama</div>
+            <div className="col-span-2 font-semibold">: Najwa Khoirina Latifah</div>
+            <div className="text-slate-500">Nomer Peserta</div>
+            <div className="col-span-2">: 103/IXB/PSAS/Des/2026</div>
+            <div className="text-slate-500">Kelas / Mapel</div>
+            <div className="col-span-2">: IX B / Bahasa Jawa</div>
+          </div>
+        </div>
+        <p className="font-bold mb-2 text-[11px]">I. Pilihan Ganda (Simulasi Lembar Jawaban Terbaca)</p>
+        <div className="grid grid-cols-3 gap-1.5 text-[10px]">
+          {[0, 15, 30].map((offset) => (
+            <div key={offset} className="border border-slate-300 divide-y divide-slate-200">
+              {DEMO_SCAN_RESULT.jawaban.slice(offset, offset + 15).map((item) => (
+                <div
+                  key={item.no}
+                  className={`flex items-center justify-between px-1 py-0.5 ${
+                    item.status === 'ragu' ? 'bg-amber-100 font-bold' : ''
+                  }`}
+                >
+                  <span className="w-4 text-slate-500">{item.no}.</span>
+                  <div className="flex gap-0.5">
+                    {activeOptions.map((opt) => {
+                      const isChosen = item.pilih === opt;
+                      const isCrossedOut = item.no === 15 && opt === 'A';
+                      return (
+                        <span
+                          key={opt}
+                          className={`w-3.5 h-3.5 flex items-center justify-center rounded-sm ${
+                            isChosen
+                              ? 'bg-emerald-600 text-white font-bold'
+                              : isCrossedOut
+                              ? 'bg-rose-200 text-rose-800 line-through'
+                              : 'text-slate-400'
+                          }`}
+                        >
+                          {opt}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+        <p className="mt-2.5 text-[10px] text-amber-800 bg-amber-50 p-2 rounded-lg border border-amber-200">
+          *Contoh Demo: Nomor 15 otomatis disorot kuning karena terdeteksi ada coretan ganti jawaban (A dicoret, memilih B).
+        </p>
+      </div>
+    );
+
+    function App() {
+      const [appPin, setAppPin] = useState(() => {
+        try {
+          const saved = localStorage.getItem('ljk_app_pin');
+          return saved !== null ? saved : '150686';
+        } catch {
+          return '150686';
+        }
+      });
+
+      const [userProfile, setUserProfile] = useState(() => {
+        try {
+          const saved = localStorage.getItem('ljk_user_profile_v1');
+          return saved ? JSON.parse(saved) : { teacherName: '', schoolName: '' };
+        } catch {
+          return { teacherName: '', schoolName: '' };
+        }
+      });
+
+      const [isPinPassed, setIsPinPassed] = useState(() => {
+        try {
+          const savedPin = localStorage.getItem('ljk_app_pin');
+          if (savedPin === '') return true;
+          return sessionStorage.getItem('ljk_pin_unlocked') === 'true';
+        } catch {
+          return false;
+        }
+      });
+
+      const [isProfilePassed, setIsProfilePassed] = useState(() => {
+        try {
+          const saved = localStorage.getItem('ljk_user_profile_v1');
+          if (!saved) return false;
+          const p = JSON.parse(saved);
+          return Boolean(p?.teacherName?.trim() && p?.schoolName?.trim());
+        } catch {
+          return false;
+        }
+      });
+
+      const [pinInput, setPinInput] = useState('');
+      const [pinError, setPinError] = useState('');
+      const [gateTeacherName, setGateTeacherName] = useState(userProfile.teacherName || '');
+      const [gateSchoolName, setGateSchoolName] = useState(userProfile.schoolName || '');
+      const [gateProfileError, setGateProfileError] = useState('');
+      const [isRegisteringUser, setIsRegisteringUser] = useState(false);
+
+      const [newPinDraft, setNewPinDraft] = useState('');
+      const [isTestingApi, setIsTestingApi] = useState(false);
+
+      const [activeTab, setActiveTab] = useState('scan');
+      const [answerFilter, setAnswerFilter] = useState('all');
+
+      const [toast, setToast] = useState(null);
+      const showToast = useCallback((message, type = 'success') => {
+        setToast({ message, type });
+        setTimeout(() => {
+          setToast((prev) => (prev?.message === message ? null : prev));
+        }, 3800);
+      }, []);
+
+      const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+      const [confirmClearAll, setConfirmClearAll] = useState(false);
+
+      const [examConfig, setExamConfig] = useState(() => {
+        try {
+          const saved = localStorage.getItem('ljk_github_config_v1');
+          if (saved) return JSON.parse(saved);
+        } catch (e) {
+          console.error(e);
+        }
+        return {
+          examName: 'ASAS / Ujian Madrasah',
+          subjectName: 'INFORMATIKA',
+          teacherName: userProfile.teacherName || 'Mahfudh, S.Pd.I., Gr.',
+          classInfo: 'VIII',
+          optionCount: 4,
+          kkm: 75,
+          totalQuestions: 45,
+          pgMaxScore: 70,
+          useEssay: true,
+          essayMaxScore: 30,
+          answerKey: SAMPLE_KEY_STRING.split('').slice(0, 45),
+        };
+      });
+
+      const [savedClassMapels, setSavedClassMapels] = useState(() => {
+        try {
+          const saved = localStorage.getItem('ljk_class_mapel_presets_v1');
+          if (saved) return JSON.parse(saved);
+        } catch {}
+        return [{ classInfo: 'VIII', subjectName: 'INFORMATIKA', kkm: 75 }];
+      });
+
+      const activeOptions = useMemo(() => {
+        return Number(examConfig.optionCount) === 5
+          ? ['A', 'B', 'C', 'D', 'E']
+          : ['A', 'B', 'C', 'D'];
+      }, [examConfig.optionCount]);
+
+      const [customApiKey, setCustomApiKey] = useState(() => {
+        try {
+          return localStorage.getItem('ljk_custom_gemini_key') || '';
+        } catch {
+          return '';
+        }
+      });
+
+      const [sheetWebhookUrl, setSheetWebhookUrl] = useState(() => {
+        try {
+          return localStorage.getItem('ljk_gsheet_webhook_url') || '';
+        } catch {
+          return '';
+        }
+      });
+
+      const [autoClearAfterSheetSync, setAutoClearAfterSheetSync] = useState(true);
+      const [isSyncingSheet, setIsSyncingSheet] = useState(false);
+      const [showScriptModal, setShowScriptModal] = useState(false);
+
+      const [studentRecords, setStudentRecords] = useState(() => {
+        try {
+          const saved = localStorage.getItem('ljk_github_records_v1');
+          if (saved) return JSON.parse(saved);
+        } catch (e) {
+          console.error(e);
+        }
+        return [];
+      });
+
+      const [storageUsageKB, setStorageUsageKB] = useState(0);
+
+      const calculateStorageKB = useCallback(() => {
+        try {
+          const c = localStorage.getItem('ljk_github_config_v1') || '';
+          const r = localStorage.getItem('ljk_github_records_v1') || '';
+          const k = localStorage.getItem('ljk_custom_gemini_key') || '';
+          const w = localStorage.getItem('ljk_gsheet_webhook_url') || '';
+          const totalBytes = new Blob([c, r, k, w]).size;
+          setStorageUsageKB(Number((totalBytes / 1024).toFixed(1)));
+        } catch {
+          setStorageUsageKB(0);
+        }
+      }, []);
+
+      useEffect(() => {
+        try {
+          localStorage.setItem('ljk_github_config_v1', JSON.stringify(examConfig));
+          calculateStorageKB();
+        } catch (e) {
+          console.error(e);
+        }
+      }, [examConfig, calculateStorageKB]);
+
+      useEffect(() => {
+        try {
+          localStorage.setItem('ljk_github_records_v1', JSON.stringify(studentRecords));
+          calculateStorageKB();
+        } catch (e) {
+          console.error(e);
+        }
+      }, [studentRecords, calculateStorageKB]);
+
+      useEffect(() => {
+        try {
+          localStorage.setItem('ljk_custom_gemini_key', customApiKey);
+          localStorage.setItem('ljk_gsheet_webhook_url', sheetWebhookUrl);
+          calculateStorageKB();
+        } catch (e) {
+          console.error(e);
+        }
+      }, [customApiKey, sheetWebhookUrl, calculateStorageKB]);
+
+      useEffect(() => {
+        try {
+          localStorage.setItem('ljk_class_mapel_presets_v1', JSON.stringify(savedClassMapels));
+        } catch {}
+      }, [savedClassMapels]);
+
+      const [scanQueue, setScanQueue] = useState(() => {
+        try {
+          const saved = sessionStorage.getItem('ljk_scan_queue_v1');
+          if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed)) {
+              return parsed.map((item) =>
+                item.status === 'processing' ? { ...item, status: 'queued' } : item
+              );
+            }
+          }
+        } catch (e) {
+          console.error(e);
+        }
+        return [];
+      });
+
+      const [selectedScanId, setSelectedScanId] = useState(null);
+      const processingLockRef = useRef(false);
+
+      useEffect(() => {
+        try {
+          sessionStorage.setItem('ljk_scan_queue_v1', JSON.stringify(scanQueue));
+        } catch (e) {
+          try {
+            const slimQueue = scanQueue.map((item) => ({
+              ...item,
+              imageUrl: item.status === 'ready' ? null : item.imageUrl,
+            }));
+            sessionStorage.setItem('ljk_scan_queue_v1', JSON.stringify(slimQueue));
+          } catch {}
+        }
+      }, [scanQueue]);
+
+      const [zoomLevel, setZoomLevel] = useState(1);
+      const [rotation, setRotation] = useState(0);
+      const [showPhotoMobile, setShowPhotoMobile] = useState(true);
+      const [editingRecordId, setEditingRecordId] = useState(null);
+      const [searchQuery, setSearchQuery] = useState('');
+
+      const cameraInputRef = useRef(null);
+      const galleryInputRef = useRef(null);
+
+      const resolvedApiKey = useMemo(() => customApiKey.trim(), [customApiKey]);
+
+      const handleVerifyPin = (e) => {
+        if (e) e.preventDefault();
+        if (pinInput === appPin) {
+          setIsPinPassed(true);
+          setPinError('');
+          setPinInput('');
+          try {
+            sessionStorage.setItem('ljk_pin_unlocked', 'true');
+          } catch {}
+        } else {
+          setPinError('PIN salah. Silakan periksa kembali PIN Anda.');
+        }
+      };
+
+      const handleVerifyProfile = async (e) => {
+        if (e) e.preventDefault();
+        const cleanName = gateTeacherName.trim();
+        const cleanSchool = gateSchoolName.trim();
+
+        if (!cleanName || !cleanSchool) {
+          setGateProfileError('Nama Guru dan Asal Madrasah/Sekolah wajib diisi.');
+          return;
+        }
+
+        setIsRegisteringUser(true);
+        const profileObj = { teacherName: cleanName, schoolName: cleanSchool };
+        setUserProfile(profileObj);
+        setExamConfig((prev) => ({ ...prev, teacherName: cleanName }));
+
+        try {
+          localStorage.setItem('ljk_user_profile_v1', JSON.stringify(profileObj));
+        } catch {}
+
+        const targetMonitorUrl = (DEVELOPER_MONITOR_WEBHOOK_URL || sheetWebhookUrl || '').trim();
+        if (targetMonitorUrl) {
+          try {
+            await fetch(targetMonitorUrl, {
+              method: 'POST',
+              mode: 'no-cors',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({
+                action: 'register_user',
+                teacherName: cleanName,
+                schoolName: cleanSchool,
+                deviceInfo: navigator.userAgent.slice(0, 80),
+              }),
+            });
+          } catch (err) {
+            console.warn('Info pendaftaran pengguna dilewati:', err);
+          }
+        }
+
+        setIsRegisteringUser(false);
+        setIsProfilePassed(true);
+        setGateProfileError('');
+        showToast(`Selamat datang, ${cleanName} (${cleanSchool})!`);
+      };
+
+      const handleAddClassMapelPreset = async () => {
+        const kls = (examConfig.classInfo || '').trim().toUpperCase();
+        const mpl = (examConfig.subjectName || '').trim().toUpperCase();
+        const kkmVal = Number(examConfig.kkm) || 75;
+
+        if (!kls || !mpl) {
+          showToast('Isi Kelas dan Mata Pelajaran terlebih dahulu.', 'error');
+          return;
+        }
+
+        setSavedClassMapels((prev) => {
+          const exists = prev.some((item) => item.classInfo === kls && item.subjectName === mpl);
+          if (exists) {
+            return prev.map((item) =>
+              item.classInfo === kls && item.subjectName === mpl ? { ...item, kkm: kkmVal } : item
+            );
+          }
+          return [{ classInfo: kls, subjectName: mpl, kkm: kkmVal }, ...prev];
+        });
+
+        if (sheetWebhookUrl.trim()) {
+          try {
+            await fetch(sheetWebhookUrl.trim(), {
+              method: 'POST',
+              mode: 'no-cors',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({
+                action: 'init_class_mapel',
+                classInfo: kls,
+                subjectName: mpl,
+                kkm: kkmVal,
+              }),
+            });
+            showToast(`Kelas ${kls} - ${mpl} tersimpan & otomatis ditambahkan ke dropdown Sheet!`);
+          } catch {
+            showToast(`Kelas ${kls} - ${mpl} disimpan di aplikasi.`);
+          }
+        } else {
+          showToast(`Preset ${kls} - ${mpl} berhasil disimpan.`);
+        }
+      };
+
+      const handleUpdatePin = () => {
+        const cleaned = newPinDraft.replace(/\D/g, '');
+        if (cleaned.length < 4 || cleaned.length > 6) {
+          showToast('PIN baru harus terdiri dari 4 sampai 6 angka.', 'error');
+          return;
+        }
+        setAppPin(cleaned);
+        setNewPinDraft('');
+        try {
+          localStorage.setItem('ljk_app_pin', cleaned);
+          sessionStorage.setItem('ljk_pin_unlocked', 'true');
+        } catch {}
+        showToast(`PIN pengaman berhasil diperbarui (${cleaned.length} digit).`);
+      };
+
+      const handleDisablePin = () => {
+        setAppPin('');
+        setIsPinPassed(true);
+        try {
+          localStorage.setItem('ljk_app_pin', '');
+        } catch {}
+        showToast('Kunci PIN dinonaktifkan.', 'info');
+      };
+
+      const handleLockNow = () => {
+        if (!appPin) {
+          showToast('Atur PIN 4–6 digit terlebih dahulu di Tab Kunci.', 'info');
+          setActiveTab('settings');
+          return;
+        }
+        setIsPinPassed(false);
+        setPinInput('');
+        try {
+          sessionStorage.removeItem('ljk_pin_unlocked');
+        } catch {}
+      };
+
+      const handleTestApiKey = async () => {
+        const apiKey = resolvedApiKey;
+        if (!apiKey) {
+          showToast('Masukkan Gemini API Key terlebih dahulu.', 'error');
+          return;
+        }
+        setIsTestingApi(true);
+        const modelsToTry = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+        let lastError = 'Periksa kunci atau koneksi internet';
+        let connectedModel = '';
+
+        for (const modelName of modelsToTry) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 12000);
+          try {
+            const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(apiKey)}`;
+            const res = await fetch(endpoint, {
+              method: 'POST',
+              signal: controller.signal,
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ contents: [{ parts: [{ text: 'Balas: OK' }] }] }),
+            });
+            clearTimeout(timer);
+            if (res.ok) {
+              connectedModel = modelName;
+              try { localStorage.setItem('ljk_preferred_gemini_model', modelName); } catch {}
+              break;
+            } else {
+              const errJson = await res.json().catch(() => ({}));
+              lastError = errJson?.error?.message || `HTTP ${res.status}`;
+            }
+          } catch (err) {
+            clearTimeout(timer);
+            lastError = err?.name === 'AbortError' ? 'Waktu tunggu habis' : err?.message || lastError;
+          }
+        }
+
+        setIsTestingApi(false);
+        if (connectedModel) {
+          showToast(`API Key Aktif! Terhubung cepat via ${connectedModel}.`);
+        } else {
+          showToast(`API Key gagal: ${lastError}`, 'error');
+        }
+      };
+
+      const handleTotalQuestionsChange = (newTotal) => {
+        const clamped = Math.max(1, Math.min(60, Number(newTotal) || 1));
+        setExamConfig((prev) => {
+          const updatedKey = Array.from({ length: clamped }, (_, i) => prev.answerKey[i] || '');
+          return { ...prev, totalQuestions: clamped, answerKey: updatedKey };
+        });
+      };
+
+      const handleBulkKeyInput = (text) => {
+        const regex = Number(examConfig.optionCount) === 5 ? /[^A-E]/g : /[^A-D]/g;
+        const cleaned = text.toUpperCase().replace(regex, '');
+        setExamConfig((prev) => {
+          const updatedKey = Array.from({ length: prev.totalQuestions }, (_, i) => cleaned[i] || '');
+          return { ...prev, answerKey: updatedKey };
+        });
+      };
+
+      const handleSingleKeySelect = (index, option) => {
+        setExamConfig((prev) => {
+          const updatedKey = [...prev.answerKey];
+          updatedKey[index] = updatedKey[index] === option ? '' : option;
+          return { ...prev, answerKey: updatedKey };
+        });
+      };
+
+      const fillSampleKey = () => {
+        const baseStr = Number(examConfig.optionCount) === 5
+          ? SAMPLE_KEY_STRING
+          : SAMPLE_KEY_STRING.replace(/E/g, 'D');
+        const repeated = baseStr.repeat(2);
+        handleBulkKeyInput(repeated.slice(0, examConfig.totalQuestions));
+        showToast(`Berhasil mengisi ${examConfig.totalQuestions} contoh kunci jawaban.`);
+      };
+
+      const clearAllKeys = () => {
+        setExamConfig((prev) => ({
+          ...prev,
+          answerKey: Array(prev.totalQuestions).fill(''),
+        }));
+        showToast('Semua kunci jawaban telah dikosongkan.', 'info');
+      };
+
+      const compressImageForQueue = (file) =>
+        new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = (event) => {
+            const img = new Image();
+            img.onload = () => {
+              const MAX_DIM = 1280;
+              let targetW = img.width;
+              let targetH = img.height;
+              if (targetH > MAX_DIM || targetW > MAX_DIM) {
+                if (targetH >= targetW) {
+                  targetW = Math.round((targetW * MAX_DIM) / targetH);
+                  targetH = MAX_DIM;
+                } else {
+                  targetH = Math.round((targetH * MAX_DIM) / targetW);
+                  targetW = MAX_DIM;
+                }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = targetW;
+              canvas.height = targetH;
+              const ctx = canvas.getContext('2d');
+              ctx.drawImage(img, 0, 0, targetW, targetH);
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+              const base64 = dataUrl.split(',')[1];
+              resolve({ base64, dataUrl, mimeType: 'image/jpeg' });
+            };
+            img.onerror = reject;
+            img.src = event.target.result;
+          };
+          reader.onerror = reject;
+          reader.readAsDataURL(file);
+        });
+
+      const analyzeSheetWithGemini = useCallback(
+        async (base64Data, mimeType) => {
+          if (!resolvedApiKey) {
+            throw new Error('API Key Gemini belum diatur. Isi di Tab 1 (Kunci & Pengaturan).');
+          }
+
+          const validLettersText = Number(examConfig.optionCount) === 5
+            ? 'A, B, C, D, atau E (5 pilihan)'
+            : 'A, B, C, atau D SAJA (4 pilihan, JANGAN PERNAH mengisi E)';
+
+          const promptInstruction = `Kamu adalah pemindai lembar jawaban ujian (LJK) sekolah/madrasah yang sangat teliti.
+Ekstrak identitas siswa (n = nama siswa, p = nomor peserta, k = kelas) serta jawaban Pilihan Ganda nomor 1 sampai ${examConfig.totalQuestions}.
+
+ATURAN PEMBACAAN KETAT:
+1. OPSI PILIHAN YANG BERLAKU: Lembar jawaban ini menggunakan ${validLettersText}.
+2. DETEKSI BLOK KOLOM & NOMOR SOAL: LJK biasanya disusun dalam beberapa blok kolom ke samping (misal 1-10, 11-20, 21-30, 31-40, 41-50). Baca setiap blok kolom secara terpisah dari atas ke bawah, dan pastikan nomor soal (no) selalu sesuai dengan angka yang tercetak di sebelah kiri huruf pilihan.
+3. DETEKSI GORESAN JAWABAN: Tanda jawaban siswa bisa berupa garis miring (/), silang (X), centang (✓), atau lingkaran pada salah satu huruf. Perhatikan kotak huruf mana yang paling dominan terkena goresan tinta siswa.
+   - Jika satu huruf ditandai jelas, isi j dengan huruf kapital tersebut dan r = 0.
+   - Jika ada tanda coretan/ganti jawaban lalu menandai huruf lain, pilih huruf yang bersih dan isi r = 1.
+   - Jika goresan berada tepat di garis batas antara dua huruf sehingga meragukan, pilih huruf terdekat dan isi r = 1.
+   - Jika kosong tidak dijawab, isi j = "" dan r = 1.`;
+
+          let preferred = 'gemini-2.5-flash';
+          try { preferred = localStorage.getItem('ljk_preferred_gemini_model') || 'gemini-2.5-flash'; } catch {}
+          const modelsOrder = [...new Set([preferred, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'])];
+
+          let lastErrMsg = 'Gagal memindai LJK.';
+
+          for (const modelName of modelsOrder) {
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 35000);
+
+            try {
+              const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(resolvedApiKey)}`;
+              const res = await fetch(endpoint, {
+                method: 'POST',
+                signal: controller.signal,
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{
+                    parts: [
+                      { inlineData: { mimeType: mimeType || 'image/jpeg', data: base64Data } },
+                      { text: promptInstruction },
+                    ],
+                  }],
+                  generationConfig: {
+                    temperature: 0.1,
+                    responseMimeType: 'application/json',
+                    responseSchema: {
+                      type: 'OBJECT',
+                      properties: {
+                        n: { type: 'STRING' },
+                        p: { type: 'STRING' },
+                        k: { type: 'STRING' },
+                        a: {
+                          type: 'ARRAY',
+                          items: {
+                            type: 'OBJECT',
+                            properties: {
+                              no: { type: 'INTEGER' },
+                              j: { type: 'STRING' },
+                              r: { type: 'INTEGER' },
+                            },
+                            required: ['no', 'j', 'r'],
+                          },
+                        },
+                      },
+                      required: ['n', 'p', 'k', 'a'],
+                    },
+                  },
+                }),
+              });
+
+              clearTimeout(timeoutId);
+
+              if (!res.ok) {
+                const errBody = await res.json().catch(() => ({}));
+                lastErrMsg = errBody?.error?.message || `HTTP ${res.status}`;
+                if ([404, 400, 503, 429].includes(res.status)) continue;
+                throw new Error(lastErrMsg);
+              }
+
+              try { localStorage.setItem('ljk_preferred_gemini_model', modelName); } catch {}
+              const apiResult = await res.json();
+              const rawText = apiResult?.candidates?.[0]?.content?.parts?.[0]?.text;
+              if (!rawText) throw new Error('AI tidak mengembalikan data teks.');
+
+              const parsed = JSON.parse(rawText);
+              const normalizedAnswers = Array.from({ length: examConfig.totalQuestions }, (_, idx) => {
+                const qNum = idx + 1;
+                const found = parsed.a?.find((item) => Number(item.no) === qNum);
+                const cleanChoice = found?.j ? String(found.j).trim().toUpperCase() : null;
+                const validChoice = activeOptions.includes(cleanChoice) ? cleanChoice : null;
+                const isDoubt = Number(found?.r) === 1 || !validChoice;
+
+                return {
+                  no: qNum,
+                  pilih: validChoice,
+                  status: isDoubt ? 'ragu' : 'yakin',
+                  catatan: !validChoice
+                    ? 'Kosong / tidak terbaca'
+                    : isDoubt
+                    ? 'Perlu verifikasi (coretan / ragu)'
+                    : '',
+                };
+              });
+
+              return {
+                nama_siswa: parsed.n || 'Siswa Tanpa Nama',
+                nomor_peserta: parsed.p || '-',
+                kelas: parsed.k || examConfig.classInfo || '-',
+                essayScore: 0,
+                jawaban: normalizedAnswers,
+              };
+            } catch (err) {
+              clearTimeout(timeoutId);
+              if (err?.name === 'AbortError') {
+                lastErrMsg = 'Waktu habis (35 detik). Periksa sinyal 4G/WiFi Anda.';
+                continue;
+              }
+              lastErrMsg = err?.message || lastErrMsg;
+              throw new Error(lastErrMsg);
+            }
+          }
+          throw new Error(lastErrMsg);
+        },
+        [resolvedApiKey, examConfig.totalQuestions, examConfig.optionCount, examConfig.classInfo, activeOptions]
+      );
+
+      useEffect(() => {
+        const nextQueuedItem = scanQueue.find((item) => item.status === 'queued');
+        if (!nextQueuedItem || processingLockRef.current) return;
+
+        processingLockRef.current = true;
+        const targetId = nextQueuedItem.id;
+        const targetBase64 =
+          nextQueuedItem.base64 ||
+          (nextQueuedItem.imageUrl ? nextQueuedItem.imageUrl.split(',')[1] : '');
+        const targetMime = nextQueuedItem.mimeType || 'image/jpeg';
+
+        setScanQueue((prev) =>
+          prev.map((q) => (q.id === targetId ? { ...q, status: 'processing' } : q))
+        );
+
+        analyzeSheetWithGemini(targetBase64, targetMime)
+          .then((extracted) => {
+            setScanQueue((prev) =>
+              prev.map((q) =>
+                q.id === targetId
+                  ? { ...q, status: 'ready', base64: null, data: extracted }
+                  : q
+              )
+            );
+          })
+          .catch((err) => {
+            setScanQueue((prev) =>
+              prev.map((q) =>
+                q.id === targetId
+                  ? { ...q, status: 'error', errorMsg: err?.message || 'Gagal memindai foto.' }
+                  : q
+              )
+            );
+          })
+          .finally(() => {
+            processingLockRef.current = false;
+          });
+      }, [scanQueue, analyzeSheetWithGemini]);
+
+      const handleFilesUpload = async (fileList) => {
+        const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+        if (files.length === 0) {
+          showToast('Pilih atau ambil foto lembar jawaban yang valid.', 'error');
+          return;
+        }
+
+        const newQueueItems = [];
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const { base64, dataUrl, mimeType } = await compressImageForQueue(file);
+          const id = `queue_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`;
+          newQueueItems.push({
+            id,
+            fileName: file.name || `LJK_${i + 1}.jpg`,
+            imageUrl: dataUrl,
+            base64,
+            mimeType,
+            isDemo: false,
+            status: 'queued',
+            errorMsg: '',
+            data: null,
+          });
+        }
+
+        setScanQueue((prev) => {
+          const updated = [...prev, ...newQueueItems];
+          if (!selectedScanId && newQueueItems.length > 0) {
+            setSelectedScanId(newQueueItems[0].id);
+          }
+          return updated;
+        });
+
+        if (!selectedScanId && newQueueItems.length > 0) {
+          setZoomLevel(1);
+          setRotation(0);
+          setShowPhotoMobile(true);
+          setAnswerFilter('all');
+        }
+
+        if (cameraInputRef.current) cameraInputRef.current.value = '';
+        if (galleryInputRef.current) galleryInputRef.current.value = '';
+        showToast(`${files.length} foto masuk antrean scan.`);
+      };
+
+      const retryQueueItem = (item) => {
+        const base64 = item.base64 || (item.imageUrl ? item.imageUrl.split(',')[1] : '');
+        if (!base64) return;
+        setScanQueue((prev) =>
+          prev.map((q) => (q.id === item.id ? { ...q, status: 'queued', base64, errorMsg: '' } : q))
+        );
+      };
+
+      const removeQueueItem = (id) => {
+        setScanQueue((prev) => {
+          const remaining = prev.filter((q) => q.id !== id);
+          if (selectedScanId === id) {
+            setSelectedScanId(remaining[0]?.id || null);
+          }
+          return remaining;
+        });
+      };
+
+      const loadDemoSheet = () => {
+        const id = `demo_${Date.now()}`;
+        const normalizedAnswers = Array.from({ length: examConfig.totalQuestions }, (_, idx) => {
+          const qNum = idx + 1;
+          const found = DEMO_SCAN_RESULT.jawaban.find((j) => j.no === qNum);
+          return found || { no: qNum, pilih: activeOptions[idx % activeOptions.length], status: 'yakin', catatan: '' };
+        });
+
+        const demoItem = {
+          id,
+          fileName: 'Contoh_Najwa_IXB.jpg',
+          imageUrl: null,
+          base64: null,
+          isDemo: true,
+          status: 'ready',
+          errorMsg: '',
+          data: {
+            nama_siswa: DEMO_SCAN_RESULT.nama_siswa,
+            nomor_peserta: DEMO_SCAN_RESULT.nomor_peserta,
+            kelas: DEMO_SCAN_RESULT.kelas,
+            essayScore: 25,
+            jawaban: normalizedAnswers,
+          },
+        };
+
+        setScanQueue((prev) => [demoItem, ...prev]);
+        setSelectedScanId(id);
+        setZoomLevel(1);
+        setRotation(0);
+        setShowPhotoMobile(true);
+        setAnswerFilter('all');
+        showToast('Contoh simulasi masuk ke antrean verifikasi!');
+      };
+
+      const activeScanItem = useMemo(
+        () => scanQueue.find((q) => q.id === selectedScanId) || scanQueue[0] || null,
+        [scanQueue, selectedScanId]
+      );
+
+      useEffect(() => {
+        if (scanQueue.length > 0 && !scanQueue.some((q) => q.id === selectedScanId)) {
+          setSelectedScanId(scanQueue[0].id);
+        } else if (scanQueue.length === 0 && selectedScanId !== null) {
+          setSelectedScanId(null);
+        }
+      }, [scanQueue, selectedScanId]);
+
+      const calculateScoreDetails = (answersArray, essayScoreInput = 0) => {
+        let correct = 0;
+        let wrong = 0;
+        let empty = 0;
+        let doubtful = 0;
+
+        for (let i = 0; i < examConfig.totalQuestions; i++) {
+          const key = examConfig.answerKey[i] || '';
+          const ansObj = answersArray?.[i];
+          const choice = ansObj?.pilih || null;
+
+          if (ansObj?.status === 'ragu') doubtful++;
+
+          if (!choice) {
+            empty++;
+          } else if (key && choice === key) {
+            correct++;
+          } else if (key && choice !== key) {
+            wrong++;
+          }
+        }
+
+        const pgMax = Number(examConfig.pgMaxScore) || 100;
+        const pgScore =
+          examConfig.totalQuestions > 0
+            ? Number(((correct / examConfig.totalQuestions) * pgMax).toFixed(2))
+            : 0;
+
+        const essayVal = examConfig.useEssay ? Number(essayScoreInput) || 0 : 0;
+        const finalScore = Number((pgScore + essayVal).toFixed(2));
+
+        return { correct, wrong, empty, doubtful, pgScore, essayScore: essayVal, finalScore };
+      };
+
+      const activeStats = useMemo(() => {
+        if (!activeScanItem?.data) return null;
+        return calculateScoreDetails(activeScanItem.data.jawaban, activeScanItem.data.essayScore);
+      }, [activeScanItem, examConfig]);
+
+      const filteredScanAnswers = useMemo(() => {
+        if (!activeScanItem?.data?.jawaban) return [];
+        return activeScanItem.data.jawaban
+          .map((item, idx) => ({ item, idx }))
+          .filter(({ item, idx }) => {
+            const key = examConfig.answerKey[idx] || '';
+            const isDoubtful = item.status === 'ragu' || !item.pilih;
+            const isCorrect = Boolean(item.pilih && key && item.pilih === key);
+            const isWrong = Boolean(item.pilih && key && item.pilih !== key);
+
+            if (answerFilter === 'correct') return isCorrect;
+            if (answerFilter === 'wrong') return isWrong;
+            if (answerFilter === 'doubt') return isDoubtful;
+            return true;
+          });
+      }, [activeScanItem, examConfig.answerKey, answerFilter]);
+
+      const updateStudentAnswer = (qIndex, newChoice) => {
+        if (!activeScanItem || !activeScanItem.data) return;
+        setScanQueue((prev) =>
+          prev.map((item) => {
+            if (item.id !== activeScanItem.id) return item;
+            const updatedAnswers = [...item.data.jawaban];
+            updatedAnswers[qIndex] = {
+              ...updatedAnswers[qIndex],
+              pilih: newChoice,
+              status: 'yakin',
+              catatan: 'Dikoreksi manual',
+            };
+            return { ...item, data: { ...item.data, jawaban: updatedAnswers } };
+          })
+        );
+      };
+
+      const updateActiveScanMeta = (field, value) => {
+        if (!activeScanItem || !activeScanItem.data) return;
+        setScanQueue((prev) =>
+          prev.map((item) =>
+            item.id === activeScanItem.id
+              ? { ...item, data: { ...item.data, [field]: value } }
+              : item
+          )
+        );
+      };
+
+      const saveActiveScanToRecap = () => {
+        if (!activeScanItem || !activeScanItem.data) return;
+        const stats = calculateScoreDetails(activeScanItem.data.jawaban, activeScanItem.data.essayScore);
+
+        const recordPayload = {
+          id: editingRecordId || `rec_${Date.now()}`,
+          nama_siswa: activeScanItem.data.nama_siswa.trim() || 'Siswa Tanpa Nama',
+          nomor_peserta: activeScanItem.data.nomor_peserta.trim() || '-',
+          kelas: activeScanItem.data.kelas.trim() || examConfig.classInfo || '-',
+          jawaban: activeScanItem.data.jawaban,
+          correct: stats.correct,
+          wrong: stats.wrong,
+          empty: stats.empty,
+          pgScore: stats.pgScore,
+          essayScore: stats.essayScore,
+          finalScore: stats.finalScore,
+        };
+
+        if (editingRecordId) {
+          setStudentRecords((prev) => prev.map((r) => (r.id === editingRecordId ? recordPayload : r)));
+          setEditingRecordId(null);
+          showToast(`Nilai ${recordPayload.nama_siswa} diperbarui!`);
+        } else {
+          setStudentRecords((prev) => [recordPayload, ...prev]);
+          showToast(`Tersimpan! Foto ${recordPayload.nama_siswa} otomatis dibersihkan dari memori.`);
+        }
+
+        const savedId = activeScanItem.id;
+        setScanQueue((prev) => {
+          const remaining = prev.filter((q) => q.id !== savedId);
+          setSelectedScanId(remaining[0]?.id || null);
+          return remaining;
+        });
+        setZoomLevel(1);
+        setRotation(0);
+        setAnswerFilter('all');
+      };
+
+      const handleEditFromRecap = (record) => {
+        const tempId = `edit_${record.id}`;
+        const existing = scanQueue.find((q) => q.id === tempId);
+
+        if (!existing) {
+          setScanQueue((prev) => [
+            {
+              id: tempId,
+              fileName: `Edit_${record.nama_siswa}`,
+              imageUrl: null,
+              base64: null,
+              isDemo: false,
+              status: 'ready',
+              errorMsg: '',
+              data: {
+                nama_siswa: record.nama_siswa,
+                nomor_peserta: record.nomor_peserta,
+                kelas: record.kelas,
+                essayScore: record.essayScore,
+                jawaban: record.jawaban,
+              },
+            },
+            ...prev,
+          ]);
+        }
+        setEditingRecordId(record.id);
+        setSelectedScanId(tempId);
+        setAnswerFilter('all');
+        setActiveTab('scan');
+        showToast(`Mengedit jawaban ${record.nama_siswa}`);
+      };
+
+      const classAnalytics = useMemo(() => {
+        if (studentRecords.length === 0) {
+          return { count: 0, avg: 0, highest: 0, hardestQuestion: null, hardestList: [] };
+        }
+
+        const scores = studentRecords.map((r) => r.finalScore);
+        const sum = scores.reduce((a, b) => a + b, 0);
+        const avg = Number((sum / scores.length).toFixed(2));
+        const highest = Math.max(...scores);
+
+        const questionStats = Array.from({ length: examConfig.totalQuestions }, (_, idx) => {
+          const key = examConfig.answerKey[idx];
+          let wrongCount = 0;
+          studentRecords.forEach((rec) => {
+            const chosen = rec.jawaban?.[idx]?.pilih;
+            if (key && chosen !== key) wrongCount++;
+          });
+          return {
+            no: idx + 1,
+            key: key || '-',
+            wrongCount,
+            wrongPercent: Math.round((wrongCount / studentRecords.length) * 100),
+          };
+        });
+
+        const sortedWrong = questionStats
+          .filter((q) => q.wrongCount > 0)
+          .sort((a, b) => b.wrongCount - a.wrongCount);
+
+        return {
+          count: studentRecords.length,
+          avg,
+          highest,
+          hardestQuestion: sortedWrong[0] || null,
+          hardestList: sortedWrong.slice(0, 5),
+        };
+      }, [studentRecords, examConfig]);
+
+      const filteredRecords = useMemo(() => {
+        if (!searchQuery.trim()) return studentRecords;
+        const q = searchQuery.toLowerCase();
+        return studentRecords.filter(
+          (r) =>
+            r.nama_siswa.toLowerCase().includes(q) ||
+            r.kelas.toLowerCase().includes(q) ||
+            r.nomor_peserta.toLowerCase().includes(q)
+        );
+      }, [studentRecords, searchQuery]);
+
+      const sendRecapToGoogleSheet = async () => {
+        if (studentRecords.length === 0) {
+          showToast('Belum ada data nilai siswa untuk dikirim.', 'error');
+          return;
+        }
+        if (!sheetWebhookUrl.trim()) {
+          setShowScriptModal(true);
+          showToast('Tempelkan URL Webhook Google Apps Script terlebih dahulu.', 'info');
+          return;
+        }
+
+        setIsSyncingSheet(true);
+        try {
+          const payload = {
+            action: 'save_scores',
+            examName: examConfig.examName,
+            subjectName: examConfig.subjectName,
+            classInfo: examConfig.classInfo,
+            teacherName: examConfig.teacherName,
+            kkm: Number(examConfig.kkm) || 75,
+            totalQuestions: examConfig.totalQuestions,
+            records: studentRecords.map((r) => {
+              const jwbList = (r.jawaban || []).map((j) => j.pilih || '-');
+              const benarFlags = (r.jawaban || []).map((j, idx) => {
+                const key = examConfig.answerKey[idx] || '';
+                return j.pilih && key && j.pilih === key ? 1 : 0;
+              });
+              return {
+                nama_siswa: r.nama_siswa,
+                nomor_peserta: r.nomor_peserta,
+                kelas: r.kelas,
+                correct: r.correct,
+                wrong: r.wrong,
+                empty: r.empty,
+                pgScore: r.pgScore,
+                essayScore: r.essayScore,
+                finalScore: r.finalScore,
+                jawabanList: jwbList,
+                benarFlags: benarFlags,
+              };
+            }),
+          };
+
+          await fetch(sheetWebhookUrl.trim(), {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify(payload),
+          });
+
+          const sentCount = studentRecords.length;
+          if (autoClearAfterSheetSync) {
+            setStudentRecords([]);
+            showToast(`${sentCount} data terkirim ke Google Sheet & memori lokal HP dikosongkan!`);
+          } else {
+            showToast(`${sentCount} data berhasil dikirim ke Google Sheet!`);
+          }
+        } catch (err) {
+          showToast(`Gagal mengirim ke Google Sheet: ${err?.message || 'Periksa koneksi.'}`, 'error');
+        } finally {
+          setIsSyncingSheet(false);
+        }
+      };
+
+      const downloadCSV = () => {
+        if (studentRecords.length === 0) {
+          showToast('Belum ada data nilai siswa untuk diunduh.', 'error');
+          return;
+        }
+
+        const headers = [
+          'No', 'Nama Siswa', 'Nomor Peserta', 'Kelas', 'Benar', 'Salah', 'Kosong', 'Skor PG',
+          ...(examConfig.useEssay ? ['Skor Uraian'] : []),
+          'Nilai Akhir',
+        ];
+
+        const rows = studentRecords.map((r, idx) => [
+          idx + 1,
+          `"${r.nama_siswa.replace(/"/g, '""')}"`,
+          `"${r.nomor_peserta.replace(/"/g, '""')}"`,
+          `"${r.kelas.replace(/"/g, '""')}"`,
+          r.correct,
+          r.wrong,
+          r.empty,
+          String(r.pgScore).replace('.', ','),
+          ...(examConfig.useEssay ? [String(r.essayScore).replace('.', ',')] : []),
+          String(r.finalScore).replace('.', ','),
+        ]);
+
+        const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map((e) => e.join(';'))].join('\n');
+        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        const safeName = `${examConfig.classInfo}_${examConfig.subjectName}`.replace(/[^a-zA-Z0-9_-]/g, '_');
+        link.href = url;
+        link.setAttribute('download', `Rekap_Nilai_${safeName}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        showToast('File Excel (CSV) berhasil diunduh!');
+      };
+
+      const copyTableToClipboard = () => {
+        if (studentRecords.length === 0) {
+          showToast('Belum ada data nilai untuk disalin.', 'error');
+          return;
+        }
+
+        const headers = [
+          'No', 'Nama Siswa', 'Nomor Peserta', 'Kelas', 'Benar', 'Salah', 'Kosong', 'Skor PG',
+          ...(examConfig.useEssay ? ['Skor Uraian'] : []),
+          'Nilai Akhir',
+        ];
+
+        const rows = studentRecords.map((r, idx) => [
+          idx + 1, r.nama_siswa, r.nomor_peserta, r.kelas, r.correct, r.wrong, r.empty, r.pgScore,
+          ...(examConfig.useEssay ? [r.essayScore] : []),
+          r.finalScore,
+        ]);
+
+        const tsv = [headers.join('\t'), ...rows.map((e) => e.join('\t'))].join('\n');
+        try {
+          const textArea = document.createElement('textarea');
+          textArea.value = tsv;
+          document.body.appendChild(textArea);
+          textArea.select();
+          document.execCommand('copy');
+          document.body.removeChild(textArea);
+          showToast('Tabel disalin! Tinggal Paste (Tempel) di Google Sheets.');
+        } catch {
+          showToast('Gagal menyalin tabel.', 'error');
+        }
+      };
+
+      const filledKeysCount = useMemo(
+        () => examConfig.answerKey.filter((k) => activeOptions.includes(k)).length,
+        [examConfig.answerKey, activeOptions]
+      );
+
+      const threeColumnsIndices = useMemo(() => {
+        const perCol = Math.ceil(examConfig.totalQuestions / 3);
+        return [
+          Array.from({ length: perCol }, (_, i) => i).filter((i) => i < examConfig.totalQuestions),
+          Array.from({ length: perCol }, (_, i) => i + perCol).filter((i) => i < examConfig.totalQuestions),
+          Array.from({ length: perCol }, (_, i) => i + perCol * 2).filter((i) => i < examConfig.totalQuestions),
+        ];
+      }, [examConfig.totalQuestions]);
+
+      const queueSummary = useMemo(() => {
+        const waiting = scanQueue.filter((q) => q.status === 'queued' || q.status === 'processing').length;
+        const ready = scanQueue.filter((q) => q.status === 'ready').length;
+        return { total: scanQueue.length, waiting, ready };
+      }, [scanQueue]);
+
+      const navItems = [
+        {
+          id: 'settings',
+          label: 'Kunci & Pengaturan',
+          shortLabel: 'Kunci',
+          icon: 'settings',
+          badge: `${filledKeysCount}/${examConfig.totalQuestions}`,
+        },
+        {
+          id: 'scan',
+          label: 'Antrean Scan',
+          shortLabel: 'Antrean',
+          icon: 'scan-line',
+          badge: queueSummary.total > 0 ? queueSummary.total : null,
+        },
+        {
+          id: 'recap',
+          label: 'Rekap & Excel',
+          shortLabel: 'Rekap',
+          icon: 'users',
+          badge: studentRecords.length > 0 ? studentRecords.length : null,
+        },
+        {
+          id: 'print',
+          label: 'Cetak LJK',
+          shortLabel: 'Cetak',
+          icon: 'printer',
+          badge: null,
+        },
+      ];
+
+      if (appPin && !isPinPassed) {
+        return (
+          <div className="min-h-screen bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl shadow-2xl border border-emerald-200/40 max-w-sm w-full p-6 sm:p-7 text-center">
+              <PinDeveloperAvatar />
+              <div className="inline-block bg-emerald-100 text-emerald-800 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider mb-1">
+                Lapisan 1 dari 2 • Verifikasi PIN
+              </div>
+              <h1 className="text-lg sm:text-xl font-black text-slate-800">
+                Korektor Lembar Jawaban (KLJ)
+              </h1>
+              <p className="text-xs font-bold text-emerald-700 mt-0.5">
+                Pengembang: Mahfudh, S.Pd.I., Gr.
+              </p>
+              <p className="text-[11px] text-slate-500">
+                MTs Nurul Huda Jambu (085640104020)
+              </p>
+
+              <form onSubmit={handleVerifyPin} className="mt-5 space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 mb-1.5">
+                    Masukkan PIN Pengaman (4–6 Digit)
+                  </label>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={6}
+                    value={pinInput}
+                    onChange={(e) => {
+                      setPinInput(e.target.value.replace(/\D/g, ''));
+                      if (pinError) setPinError('');
+                    }}
+                    placeholder="••••••"
+                    autoFocus
+                    className="w-full text-center tracking-[0.5em] text-xl font-black px-4 py-3 rounded-2xl border-2 border-slate-300 focus:border-emerald-600 focus:outline-none"
+                  />
+                  {pinError && <p className="text-xs font-semibold text-rose-600 mt-1.5">{pinError}</p>}
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white font-bold py-3.5 rounded-2xl shadow-md transition-all text-sm"
+                >
+                  Lanjut ke Identitas Pengguna
+                </button>
+              </form>
+            </div>
+          </div>
+        );
+      }
+
+      if (!isProfilePassed) {
+        return (
+          <div className="min-h-screen bg-gradient-to-br from-emerald-950 via-emerald-900 to-teal-900 flex items-center justify-center p-4">
+            <div className="bg-white rounded-3xl shadow-2xl border border-emerald-200/40 max-w-sm w-full p-6 sm:p-7">
+              <div className="text-center mb-5">
+                <div className="w-14 h-14 bg-emerald-100 text-emerald-700 rounded-2xl flex items-center justify-center mx-auto mb-2.5">
+                  <LucideIcon name="user-check" className="w-7 h-7" />
+                </div>
+                <div className="inline-block bg-teal-100 text-teal-800 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider mb-1">
+                  Lapisan 2 dari 2 • Registrasi Pengguna
+                </div>
+                <h2 className="text-lg font-black text-slate-800">Identitas Guru &amp; Madrasah</h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  Lengkapi data berikut untuk otomatis mengisi nama pengajar pada lembar koreksi Anda.
+                </p>
+              </div>
+
+              <form onSubmit={handleVerifyProfile} className="space-y-3.5">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nama Lengkap &amp; Gelar Guru
+                  </label>
+                  <input
+                    type="text"
+                    value={gateTeacherName}
+                    onChange={(e) => {
+                      setGateTeacherName(e.target.value);
+                      if (gateProfileError) setGateProfileError('');
+                    }}
+                    placeholder="Contoh: Ahmad Fauzi, S.Pd."
+                    autoFocus
+                    className="w-full px-3.5 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Nama Madrasah / Sekolah
+                  </label>
+                  <input
+                    type="text"
+                    value={gateSchoolName}
+                    onChange={(e) => {
+                      setGateSchoolName(e.target.value);
+                      if (gateProfileError) setGateProfileError('');
+                    }}
+                    placeholder="Contoh: MTs Nurul Huda Jambu"
+                    className="w-full px-3.5 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:border-emerald-600 focus:outline-none"
+                  />
+                </div>
+
+                {gateProfileError && (
+                  <p className="text-xs font-semibold text-rose-600">{gateProfileError}</p>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={isRegisteringUser}
+                  className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-bold py-3.5 rounded-2xl shadow-md transition-all text-sm mt-2"
+                >
+                  {isRegisteringUser ? 'Menyimpan...' : 'Masuk ke Aplikasi KLJ'}
+                </button>
+              </form>
+            </div>
+          </div>
+        );
+      }
+
+      return (
+        <div className="min-h-screen bg-slate-100/80 text-slate-800 flex flex-col font-sans pb-32 md:pb-6">
+          {toast && (
+            <div
+              className={`no-print fixed top-4 left-1/2 -translate-x-1/2 sm:left-auto sm:right-5 sm:translate-x-0 z-50 flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl border text-xs sm:text-sm font-semibold max-w-[92vw] ${
+                toast.type === 'error'
+                  ? 'bg-rose-600 text-white border-rose-700'
+                  : toast.type === 'info'
+                  ? 'bg-slate-800 text-white border-slate-700'
+                  : 'bg-emerald-700 text-white border-emerald-800'
+              }`}
+            >
+              <LucideIcon
+                name={toast.type === 'error' ? 'x-circle' : 'check-circle-2'}
+                className="w-4 h-4 shrink-0"
+              />
+              <span>{toast.message}</span>
+            </div>
+          )}
+
+          {showScriptModal && (
+            <div className="no-print fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden">
+                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <LucideIcon name="code" className="w-5 h-5 text-emerald-600" />
+                    <h3 className="font-bold text-slate-800 text-sm sm:text-base">
+                      Hubungkan ke Google Sheets (3 Tab Dinamis)
+                    </h3>
+                  </div>
+                  <button
+                    onClick={() => setShowScriptModal(false)}
+                    className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <LucideIcon name="x" className="w-5 h-5" />
+                  </button>
+                </div>
+
+                <div className="p-5 overflow-y-auto space-y-3 text-xs sm:text-sm text-slate-600">
+                  <ol className="list-decimal pl-5 space-y-1.5">
+                    <li>
+                      Buka <strong>Google Sheets</strong> baru Anda, lalu klik menu{' '}
+                      <strong>Ekstensi &rarr; Apps Script</strong>.
+                    </li>
+                    <li>Hapus kode bawaan, lalu tempel (paste) kode 3 Tab Dinamis di bawah ini:</li>
+                  </ol>
+
+                  <div className="relative bg-slate-900 text-emerald-300 rounded-xl p-3.5 font-mono text-[11px] overflow-x-auto max-h-56">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const ta = document.createElement('textarea');
+                        ta.value = APPS_SCRIPT_SNIPPET;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(ta);
+                        showToast('Kode Apps Script berhasil disalin!');
+                      }}
+                      className="sticky top-0 float-right inline-flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-sans font-bold px-2.5 py-1.5 rounded-lg"
+                    >
+                      <LucideIcon name="copy" className="w-3.5 h-3.5" />
+                      <span>Salin Kode</span>
+                    </button>
+                    <pre className="leading-relaxed">{APPS_SCRIPT_SNIPPET}</pre>
+                  </div>
+
+                  <ol start={3} className="list-decimal pl-5 space-y-1.5">
+                    <li>
+                      Klik <strong>Terapkan (Deploy) &rarr; Deployment baru</strong>, pilih{' '}
+                      <strong>Aplikasi Web</strong>, ubah <em>Yang memiliki akses</em> menjadi{' '}
+                      <strong>Siapa saja (Anyone)</strong>, lalu klik Terapkan.
+                    </li>
+                    <li>
+                      Tempelkan <strong>URL Aplikasi Web</strong> Anda di bawah ini:
+                    </li>
+                  </ol>
+
+                  <div className="pt-1">
+                    <input
+                      type="url"
+                      value={sheetWebhookUrl}
+                      onChange={(e) => setSheetWebhookUrl(e.target.value)}
+                      placeholder="https://script.google.com/macros/s/.../exec"
+                      className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+
+                <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowScriptModal(false)}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs sm:text-sm font-bold"
+                  >
+                    Simpan &amp; Tutup
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <header className="no-print bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-700 text-white shadow-md sticky top-0 z-30">
+            <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2">
+              <div className="flex items-start justify-between gap-2 w-full md:w-auto">
+                <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <div className="bg-white/15 backdrop-blur-xs p-2 rounded-xl border border-white/20 mt-0.5 shrink-0">
+                    <LucideIcon name="scan-line" className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-100" />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <h1 className="text-base sm:text-xl font-bold tracking-tight leading-tight">
+                        Korektor Lembar Jawaban (KLJ)
+                      </h1>
+                      <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] bg-emerald-950/50 text-emerald-200 px-2 py-0.5 rounded-full border border-emerald-400/30 font-semibold">
+                        <LucideIcon name="hard-drive" className="w-3 h-3" />
+                        {storageUsageKB} KB
+                      </span>
+                    </div>
+                    <p className="text-[11px] sm:text-xs text-emerald-100/95 leading-snug mt-0.5">
+                      {examConfig.classInfo} • <strong>{examConfig.subjectName}</strong> ({examConfig.totalQuestions} Soal • Opsi {activeOptions[0]}–{activeOptions[activeOptions.length - 1]})
+                    </p>
+                    <div className="mt-1 pt-1 border-t border-white/15 text-[11px] sm:text-xs text-emerald-50 leading-snug flex flex-wrap gap-x-3">
+                      <span>Pengguna: <strong className="text-white">{userProfile.teacherName}</strong> ({userProfile.schoolName})</span>
+                      <span className="text-emerald-200/80">• Dev: Mahfudh, S.Pd.I., Gr.</span>
+                    </div>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleLockNow}
+                  title="Kunci Layar Aplikasi"
+                  className="md:hidden p-2.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-950/60 border border-white/15 text-emerald-100 shrink-0"
+                >
+                  <LucideIcon name="lock" className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="hidden md:flex items-center gap-2">
+                <nav className="flex bg-emerald-950/40 p-1 rounded-xl border border-white/10">
+                  {navItems.map((nav) => {
+                    const isActive = activeTab === nav.id;
+                    return (
+                      <button
+                        key={nav.id}
+                        onClick={() => setActiveTab(nav.id)}
+                        className={`flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold transition-all ${
+                          isActive ? 'bg-white text-emerald-800 shadow-xs' : 'text-emerald-100 hover:bg-white/10'
+                        }`}
+                      >
+                        <LucideIcon name={nav.icon} className="w-4 h-4" />
+                        <span>{nav.label}</span>
+                        {nav.badge !== null && (
+                          <span
+                            className={`text-[11px] px-1.5 py-0.5 rounded-full ${
+                              isActive ? 'bg-emerald-100 text-emerald-800' : 'bg-emerald-900 text-emerald-200'
+                            }`}
+                          >
+                            {nav.badge}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </nav>
+
+                <button
+                  type="button"
+                  onClick={handleLockNow}
+                  title="Kunci Layar Aplikasi"
+                  className="p-2.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-950/60 border border-white/15 text-emerald-100"
+                >
+                  <LucideIcon name="lock" className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <nav className="no-print md:hidden fixed bottom-4 inset-x-3 z-40 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl shadow-[0_8px_24px_rgba(0,0,0,0.14)] grid grid-cols-4 overflow-hidden">
+            {navItems.map((nav) => {
+              const isActive = activeTab === nav.id;
+              return (
+                <button
+                  key={nav.id}
+                  onClick={() => setActiveTab(nav.id)}
+                  className={`relative flex flex-col items-center justify-center py-2.5 px-1 transition-colors ${
+                    isActive ? 'text-emerald-700 bg-emerald-50/70' : 'text-slate-500 active:bg-slate-100'
+                  }`}
+                >
+                  {isActive && <span className="absolute top-0 inset-x-4 h-0.5 bg-emerald-600 rounded-full" />}
+                  <div className="relative">
+                    <LucideIcon name={nav.icon} className="w-5 h-5" />
+                    {nav.badge !== null && (
+                      <span className="absolute -top-1.5 -right-3 bg-emerald-600 text-white text-[9px] font-bold px-1.5 py-0.2 rounded-full">
+                        {nav.badge}
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[11px] font-bold mt-1">{nav.shortLabel}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 py-4 sm:py-6">
+            {activeTab === 'settings' && (
+              <div className="space-y-5">
+                <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
+                    <div>
+                      <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
+                        <LucideIcon name="book-open" className="w-5 h-5 text-emerald-600" />
+                        Identitas Ujian, Kelas/Mapel &amp; Bobot Nilai
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Tambahkan Kelas &amp; Mapel untuk otomatis memasukkannya ke dropdown analisis Google Sheet.
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => setActiveTab('scan')}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-4 py-3 sm:py-2.5 rounded-xl shadow-xs"
+                    >
+                      <span>Lanjut ke Antrean Scan</span>
+                      <LucideIcon name="chevron-right" className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {savedClassMapels.length > 0 && (
+                    <div className="mb-4 bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                      <div className="text-[11px] font-bold text-slate-500 mb-2">
+                        Ganti Cepat Kelas &amp; Mapel Tersimpan:
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {savedClassMapels.map((item, idx) => {
+                          const isCurrent =
+                            examConfig.classInfo.toUpperCase() === item.classInfo &&
+                            examConfig.subjectName.toUpperCase() === item.subjectName;
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => {
+                                setExamConfig((prev) => ({
+                                  ...prev,
+                                  classInfo: item.classInfo,
+                                  subjectName: item.subjectName,
+                                  kkm: item.kkm || 75,
+                                }));
+                                showToast(`Aktif: Kelas ${item.classInfo} - ${item.subjectName}`);
+                              }}
+                              className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                                isCurrent
+                                  ? 'bg-emerald-700 text-white border-emerald-700'
+                                  : 'bg-white text-slate-700 border-slate-300 hover:bg-emerald-50'
+                              }`}
+                            >
+                              {item.classInfo} • {item.subjectName}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Judul Ujian</label>
+                      <input
+                        type="text"
+                        value={examConfig.examName}
+                        onChange={(e) => setExamConfig((prev) => ({ ...prev, examName: e.target.value }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Kelas / Rombel</label>
+                      <input
+                        type="text"
+                        value={examConfig.classInfo}
+                        onChange={(e) => setExamConfig((prev) => ({ ...prev, classInfo: e.target.value.toUpperCase() }))}
+                        placeholder="Contoh: VIII A"
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Mata Pelajaran</label>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="text"
+                          value={examConfig.subjectName}
+                          onChange={(e) => setExamConfig((prev) => ({ ...prev, subjectName: e.target.value.toUpperCase() }))}
+                          placeholder="Contoh: SKI / TIK"
+                          className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleAddClassMapelPreset}
+                          title="Simpan Kelas & Mapel ke Daftar & Dropdown Sheet"
+                          className="px-3 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shrink-0"
+                        >
+                          + Sheet
+                        </button>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Format Opsi LJK</label>
+                      <select
+                        value={examConfig.optionCount || 4}
+                        onChange={(e) => setExamConfig((prev) => ({ ...prev, optionCount: Number(e.target.value) }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      >
+                        <option value={4}>4 Opsi: A – D (MTs / SMP)</option>
+                        <option value={5}>5 Opsi: A – E (MA / SMA)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Jumlah Soal PG (1–60)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={60}
+                        value={examConfig.totalQuestions}
+                        onChange={(e) => handleTotalQuestionsChange(e.target.value)}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">KKM (Batas Tuntas)</label>
+                      <input
+                        type="number"
+                        min={1}
+                        max={100}
+                        value={examConfig.kkm || 75}
+                        onChange={(e) => setExamConfig((prev) => ({ ...prev, kkm: Number(e.target.value) || 75 }))}
+                        className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-xs font-bold text-slate-600 mb-1">Skor Maksimal PG</label>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="number"
+                          min={1}
+                          max={100}
+                          value={examConfig.pgMaxScore}
+                          onChange={(e) => setExamConfig((prev) => ({ ...prev, pgMaxScore: Number(e.target.value) || 0 }))}
+                          className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setExamConfig((prev) => ({ ...prev, pgMaxScore: 100, useEssay: false }))}
+                          className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold shrink-0"
+                        >
+                          100
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="sm:col-span-2 lg:col-span-4 flex flex-wrap items-center gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                      <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={examConfig.useEssay}
+                          onChange={(e) =>
+                            setExamConfig((prev) => ({
+                              ...prev,
+                              useEssay: e.target.checked,
+                              pgMaxScore: e.target.checked ? 70 : 100,
+                            }))
+                          }
+                          className="w-5 h-5 rounded text-emerald-600 focus:ring-emerald-500"
+                        />
+                        <span className="text-xs sm:text-sm font-bold text-slate-700">Gabung Nilai Uraian</span>
+                      </label>
+
+                      {examConfig.useEssay && (
+                        <div className="flex items-center gap-2 ml-auto">
+                          <span className="text-xs text-slate-500 font-medium">Maks Uraian:</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={100}
+                            value={examConfig.essayMaxScore}
+                            onChange={(e) => setExamConfig((prev) => ({ ...prev, essayMaxScore: Number(e.target.value) || 0 }))}
+                            className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm font-bold text-center bg-white"
+                          />
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="mt-5 pt-4 border-t border-slate-100 grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+                    <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                          <LucideIcon name="key" className="w-3.5 h-3.5 text-emerald-600" />
+                          Gemini API Key
+                        </label>
+                        {customApiKey.trim() ? (
+                          <span className="text-[10px] font-bold bg-teal-100 text-teal-800 px-2 py-0.5 rounded-full">Tersimpan</span>
+                        ) : (
+                          <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">Belum Diisi</span>
+                        )}
+                      </div>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="password"
+                          value={customApiKey}
+                          onChange={(e) => setCustomApiKey(e.target.value)}
+                          placeholder="Tempel AIzaSy..."
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          disabled={isTestingApi}
+                          onClick={handleTestApiKey}
+                          className="px-3 py-2 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold shrink-0"
+                        >
+                          {isTestingApi ? '...' : 'Tes'}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                          <LucideIcon name="database" className="w-3.5 h-3.5 text-emerald-600" />
+                          URL Webhook Google Sheets
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowScriptModal(true)}
+                          className="text-[11px] font-bold text-emerald-700 hover:underline"
+                        >
+                          Lihat Script
+                        </button>
+                      </div>
+                      <input
+                        type="url"
+                        value={sheetWebhookUrl}
+                        onChange={(e) => setSheetWebhookUrl(e.target.value)}
+                        placeholder="https://script.google.com/macros/s/.../exec"
+                        className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                    </div>
+
+                    <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                          <LucideIcon name="shield-check" className="w-3.5 h-3.5 text-emerald-600" />
+                          PIN Pengaman (4–6 Digit)
+                        </label>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${appPin ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
+                          {appPin ? `Aktif (${appPin.length} digit)` : 'Nonaktif'}
+                        </span>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={6}
+                          value={newPinDraft}
+                          onChange={(e) => setNewPinDraft(e.target.value.replace(/\D/g, ''))}
+                          placeholder="PIN baru (4-6 angka)"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleUpdatePin}
+                          className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0"
+                        >
+                          Simpan
+                        </button>
+                        {appPin && (
+                          <button
+                            type="button"
+                            onClick={handleDisablePin}
+                            className="px-2.5 py-2 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold shrink-0"
+                          >
+                            Off
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-6">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 mb-4 border-b border-slate-100">
+                    <div>
+                      <h2 className="text-base sm:text-lg font-bold text-slate-800">
+                        Kunci Jawaban PG ({filledKeysCount}/{examConfig.totalQuestions} Terisi)
+                      </h2>
+                      <p className="text-xs text-slate-500">
+                        Ketik berderet pada kotak cepat di bawah atau tap huruf per nomor.
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={fillSampleKey}
+                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200"
+                      >
+                        <LucideIcon name="sparkles" className="w-4 h-4" />
+                        <span>Isi Contoh</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={clearAllKeys}
+                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      >
+                        <LucideIcon name="refresh-cw" className="w-4 h-4" />
+                        <span>Reset</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mb-5 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5">
+                    <label className="block text-xs font-bold text-emerald-900 mb-1.5">
+                      Ketik Cepat Kunci Jawaban ({activeOptions.join('')}):
+                    </label>
+                    <input
+                      type="text"
+                      value={examConfig.answerKey.join('')}
+                      onChange={(e) => handleBulkKeyInput(e.target.value)}
+                      placeholder="Ketik deretan huruf kunci jawaban di sini..."
+                      className="w-full px-3.5 py-3 rounded-xl border border-emerald-300 bg-white font-mono text-sm sm:text-base tracking-widest uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                    {threeColumnsIndices.map((colIndices, colIdx) => (
+                      <div key={colIdx} className="border border-slate-200 rounded-xl overflow-hidden bg-slate-50/40">
+                        <div className="bg-slate-100 px-3.5 py-2 text-xs font-bold text-slate-600 flex justify-between border-b border-slate-200">
+                          <span>No.</span>
+                          <span>Kunci ({activeOptions[0]}–{activeOptions[activeOptions.length - 1]})</span>
+                        </div>
+                        <div className="divide-y divide-slate-100">
+                          {colIndices.map((qIdx) => {
+                            const currentKey = examConfig.answerKey[qIdx];
+                            return (
+                              <div
+                                key={qIdx}
+                                className={`flex items-center justify-between px-3.5 py-2 ${
+                                  currentKey ? 'bg-white' : 'bg-amber-50/40'
+                                }`}
+                              >
+                                <span className="text-xs sm:text-sm font-extrabold text-slate-700 w-8">{qIdx + 1}.</span>
+                                <div className="flex items-center gap-1.5">
+                                  {activeOptions.map((opt) => {
+                                    const isSelected = currentKey === opt;
+                                    return (
+                                      <button
+                                        key={opt}
+                                        type="button"
+                                        onClick={() => handleSingleKeySelect(qIdx, opt)}
+                                        className={`w-9 h-9 sm:w-8 sm:h-8 rounded-xl text-xs sm:text-sm font-bold transition-all active:scale-95 ${
+                                          isSelected
+                                            ? 'bg-emerald-600 text-white shadow-xs'
+                                            : 'bg-slate-100 text-slate-600 hover:bg-emerald-100'
+                                        }`}
+                                      >
+                                        {opt}
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'scan' && (
+              <div className="space-y-4 sm:space-y-5">
+                <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5">
+                  <input
+                    ref={cameraInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    onChange={(e) => handleFilesUpload(e.target.files)}
+                    className="hidden"
+                  />
+                  <input
+                    ref={galleryInputRef}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    onChange={(e) => handleFilesUpload(e.target.files)}
+                    className="hidden"
+                  />
+
+                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => cameraInputRef.current?.click()}
+                      className="sm:col-span-6 flex items-center justify-center gap-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-bold px-5 py-4 rounded-2xl shadow-md shadow-emerald-600/20"
+                    >
+                      <div className="bg-white/20 p-2 rounded-xl">
+                        <LucideIcon name="camera" className="w-6 h-6" />
+                      </div>
+                      <div className="text-left">
+                        <div className="text-sm sm:text-base leading-tight">Jepret ke Antrean (Kamera HP)</div>
+                        <div className="text-[11px] text-emerald-100 font-normal mt-0.5">
+                          Mode Opsi {activeOptions[0]}–{activeOptions[activeOptions.length - 1]} • {examConfig.totalQuestions} Soal
+                        </div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => galleryInputRef.current?.click()}
+                      className="sm:col-span-4 flex items-center justify-center gap-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold px-4 py-3.5 rounded-2xl border border-slate-200"
+                    >
+                      <LucideIcon name="upload" className="w-5 h-5 text-emerald-700 shrink-0" />
+                      <div className="text-left">
+                        <div className="text-xs sm:text-sm leading-tight">Tambah Batch dari Galeri</div>
+                        <div className="text-[10px] text-slate-500 font-normal">Diproses berurutan 1 per 1</div>
+                      </div>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={loadDemoSheet}
+                      className="sm:col-span-2 flex items-center justify-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold px-3 py-3 rounded-2xl border border-amber-200 text-xs"
+                    >
+                      <LucideIcon name="eye" className="w-4 h-4 shrink-0" />
+                      <span>Coba Demo</span>
+                    </button>
+                  </div>
+
+                  {scanQueue.length > 0 && (
+                    <div className="mt-4 pt-3.5 border-t border-slate-100">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
+                        <div className="flex items-center gap-2 font-bold text-slate-700">
+                          <span>Antrean Sementara ({scanQueue.length} lembar):</span>
+                          {queueSummary.waiting > 0 && (
+                            <span className="bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full text-[11px]">
+                              {queueSummary.waiting} diproses AI
+                            </span>
+                          )}
+                          {queueSummary.ready > 0 && (
+                            <span className="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full text-[11px]">
+                              {queueSummary.ready} siap simpan
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex gap-2 overflow-x-auto pb-1">
+                        {scanQueue.map((item, idx) => {
+                          const isSelected = activeScanItem?.id === item.id;
+                          return (
+                            <div
+                              key={item.id}
+                              className={`flex items-center gap-1.5 pl-3 pr-1.5 py-2 rounded-xl border text-xs font-bold shrink-0 ${
+                                isSelected
+                                  ? 'bg-emerald-50 border-emerald-500 text-emerald-900 ring-2 ring-emerald-500/20'
+                                  : 'bg-slate-50 border-slate-200 text-slate-700'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedScanId(item.id);
+                                  setZoomLevel(1);
+                                  setRotation(0);
+                                  setAnswerFilter('all');
+                                }}
+                                className="flex items-center gap-1.5"
+                              >
+                                <span>#{idx + 1}</span>
+                                <span className="max-w-[125px] truncate">{item.data?.nama_siswa || item.fileName}</span>
+                                {item.status === 'queued' && (
+                                  <span className="inline-flex items-center gap-0.5 text-[10px] text-slate-500 bg-slate-200 px-1.5 py-0.5 rounded-md">
+                                    <LucideIcon name="clock" className="w-3 h-3" /> Antre
+                                  </span>
+                                )}
+                                {item.status === 'processing' && (
+                                  <span className="inline-flex items-center gap-0.5 text-[10px] text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded-md">
+                                    <LucideIcon name="refresh-cw" className="w-3 h-3 animate-spin" /> AI
+                                  </span>
+                                )}
+                                {item.status === 'ready' && <LucideIcon name="check-circle-2" className="w-4 h-4 text-emerald-600" />}
+                                {item.status === 'error' && <LucideIcon name="x-circle" className="w-4 h-4 text-rose-500" />}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => removeQueueItem(item.id)}
+                                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                              >
+                                <LucideIcon name="x" className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {!activeScanItem && (
+                  <div className="bg-white border-2 border-dashed border-slate-300 rounded-2xl p-8 sm:p-12 text-center">
+                    <div className="w-16 h-16 bg-emerald-100 text-emerald-700 rounded-2xl flex items-center justify-center mx-auto mb-3">
+                      <LucideIcon name="camera" className="w-8 h-8" />
+                    </div>
+                    <h3 className="text-base sm:text-lg font-bold text-slate-800">
+                      Antrean Scan Kosong (Memori HP Bersih)
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-500 max-w-md mx-auto mt-1.5">
+                      Tap <span className="font-bold text-emerald-700">Jepret ke Antrean (Kamera HP)</span> untuk mulai memotret LJK siswa.
+                    </p>
+                  </div>
+                )}
+
+                {activeScanItem && (
+                  <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-start">
+                    <div className="lg:col-span-5 bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden lg:sticky lg:top-20">
+                      <div className="bg-slate-100 px-3.5 py-2.5 border-b border-slate-200 flex items-center justify-between gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setShowPhotoMobile((v) => !v)}
+                          className="flex items-center gap-1.5 text-xs font-bold text-slate-700 lg:pointer-events-none"
+                        >
+                          <span className="truncate max-w-[150px]">{activeScanItem.fileName}</span>
+                          <span className="lg:hidden inline-flex items-center gap-0.5 text-[11px] text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                            {showPhotoMobile ? 'Sembunyikan' : 'Lihat Foto'}
+                          </span>
+                        </button>
+
+                        {!activeScanItem.isDemo && activeScanItem.imageUrl && showPhotoMobile && (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => setZoomLevel((z) => Math.max(0.75, z - 0.25))}
+                              className="p-2 rounded-lg bg-white hover:bg-slate-200 text-slate-700 border border-slate-200"
+                            >
+                              <LucideIcon name="zoom-out" className="w-3.5 h-3.5" />
+                            </button>
+                            <span className="text-[11px] font-bold px-1 text-slate-600">{Math.round(zoomLevel * 100)}%</span>
+                            <button
+                              type="button"
+                              onClick={() => setZoomLevel((z) => Math.min(2.5, z + 0.25))}
+                              className="p-2 rounded-lg bg-white hover:bg-slate-200 text-slate-700 border border-slate-200"
+                            >
+                              <LucideIcon name="zoom-in" className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRotation((r) => (r + 90) % 360)}
+                              className="p-2 rounded-lg bg-white hover:bg-slate-200 text-slate-700 border border-slate-200"
+                            >
+                              <LucideIcon name="rotate-cw" className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+
+                      {showPhotoMobile && (
+                        <div className="p-3 bg-slate-900/5 max-h-[55vh] lg:max-h-[72vh] overflow-auto flex items-start justify-center">
+                          {activeScanItem.isDemo ? (
+                            <DemoSheetPreview activeOptions={activeOptions} />
+                          ) : activeScanItem.imageUrl ? (
+                            <img
+                              src={activeScanItem.imageUrl}
+                              alt="Foto Lembar Jawaban"
+                              style={{ transform: `scale(${zoomLevel}) rotate(${rotation}deg)`, transformOrigin: 'top center' }}
+                              className="rounded-xl shadow-xs transition-transform duration-200 max-w-full h-auto"
+                            />
+                          ) : (
+                            <div className="py-12 px-4 text-center text-xs text-slate-500">
+                              Mode Edit Data Tersimpan (Foto telah dibersihkan dari memori HP).
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="lg:col-span-7 space-y-4">
+                      {(activeScanItem.status === 'queued' || activeScanItem.status === 'processing') && (
+                        <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center">
+                          <LucideIcon name="refresh-cw" className="w-10 h-10 text-emerald-600 animate-spin mx-auto mb-3" />
+                          <h3 className="text-base font-bold text-slate-800">
+                            {activeScanItem.status === 'queued' ? 'Menunggu Giliran di Antrean...' : 'AI Sedang Membaca Lembar Jawaban...'}
+                          </h3>
+                        </div>
+                      )}
+
+                      {activeScanItem.status === 'error' && (
+                        <div className="bg-rose-50 rounded-2xl border border-rose-200 p-6 text-center space-y-3">
+                          <LucideIcon name="x-circle" className="w-10 h-10 text-rose-600 mx-auto" />
+                          <div>
+                            <h3 className="text-sm font-bold text-rose-900">Gagal Memindai Foto</h3>
+                            <p className="text-xs text-rose-700 mt-1">{activeScanItem.errorMsg}</p>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => retryQueueItem(activeScanItem)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+                          >
+                            <LucideIcon name="refresh-cw" className="w-3.5 h-3.5" />
+                            <span>Coba Pindai Ulang</span>
+                          </button>
+                        </div>
+                      )}
+
+                      {activeScanItem.status === 'ready' && activeScanItem.data && activeStats && (
+                        <>
+                          <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                              <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-700">
+                                Identitas &amp; Hasil Penilaian
+                              </span>
+                              <span
+                                className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full ${
+                                  activeStats.finalScore >= (Number(examConfig.kkm) || 75)
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : 'bg-rose-100 text-rose-800'
+                                }`}
+                              >
+                                {activeStats.finalScore >= (Number(examConfig.kkm) || 75)
+                                  ? `TUNTAS (KKM ${examConfig.kkm})`
+                                  : `REMEDIAL (< KKM ${examConfig.kkm})`}
+                              </span>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
+                              <div>
+                                <label className="block text-[11px] font-bold text-slate-500 mb-1">Nama Siswa</label>
+                                <input
+                                  type="text"
+                                  value={activeScanItem.data.nama_siswa}
+                                  onChange={(e) => updateActiveScanMeta('nama_siswa', e.target.value)}
+                                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-bold text-slate-500 mb-1">Nomor Peserta</label>
+                                <input
+                                  type="text"
+                                  value={activeScanItem.data.nomor_peserta}
+                                  onChange={(e) => updateActiveScanMeta('nomor_peserta', e.target.value)}
+                                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                                />
+                              </div>
+                              <div>
+                                <label className="block text-[11px] font-bold text-slate-500 mb-1">Kelas</label>
+                                <input
+                                  type="text"
+                                  value={activeScanItem.data.kelas}
+                                  onChange={(e) => updateActiveScanMeta('kelas', e.target.value.toUpperCase())}
+                                  className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-semibold uppercase focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                                />
+                              </div>
+                            </div>
+
+                            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-200">
+                              <div className="text-center p-2 bg-white rounded-lg border border-slate-100">
+                                <div className="text-[11px] text-slate-500">Benar</div>
+                                <div className="text-base sm:text-lg font-extrabold text-emerald-600">{activeStats.correct}</div>
+                              </div>
+                              <div className="text-center p-2 bg-white rounded-lg border border-slate-100">
+                                <div className="text-[11px] text-slate-500">Salah</div>
+                                <div className="text-base sm:text-lg font-extrabold text-rose-600">{activeStats.wrong}</div>
+                              </div>
+                              <div className="text-center p-2 bg-white rounded-lg border border-slate-100">
+                                <div className="text-[11px] text-slate-500">Kosong</div>
+                                <div className="text-base sm:text-lg font-extrabold text-slate-600">{activeStats.empty}</div>
+                              </div>
+
+                              {examConfig.useEssay && (
+                                <div className="col-span-2 sm:col-span-1 text-center p-2 bg-white rounded-lg border border-amber-300">
+                                  <label className="block text-[10px] font-bold text-amber-800">
+                                    Uraian (0–{examConfig.essayMaxScore})
+                                  </label>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={examConfig.essayMaxScore}
+                                    value={activeScanItem.data.essayScore}
+                                    onChange={(e) => updateActiveScanMeta('essayScore', Number(e.target.value) || 0)}
+                                    className="w-16 mt-0.5 text-center text-sm font-extrabold text-slate-800 border border-slate-300 rounded-lg px-1 py-1"
+                                  />
+                                </div>
+                              )}
+
+                              <div
+                                className={`text-center p-2 bg-emerald-700 text-white rounded-lg flex flex-col justify-center ${
+                                  examConfig.useEssay ? 'col-span-1' : 'col-span-3 sm:col-span-2'
+                                }`}
+                              >
+                                <div className="text-[10px] text-emerald-100 uppercase font-bold">Nilai Akhir</div>
+                                <div className="text-lg sm:text-xl font-black">{activeStats.finalScore}</div>
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={saveActiveScanToRecap}
+                              className="mt-4 w-full flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm sm:text-base font-bold py-3.5 px-5 rounded-xl shadow-sm"
+                            >
+                              <LucideIcon name="save" className="w-5 h-5" />
+                              <span>{editingRecordId ? 'Perbarui Data Nilai' : 'Simpan ke Rekap & Hapus Foto'}</span>
+                            </button>
+                          </div>
+
+                          <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 mb-3.5">
+                              <h3 className="text-xs sm:text-sm font-bold text-slate-800">
+                                Filter &amp; Koreksi Manual:
+                              </h3>
+
+                              <div className="flex flex-wrap gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setAnswerFilter('all')}
+                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                                    answerFilter === 'all'
+                                      ? 'bg-slate-800 text-white border-slate-800'
+                                      : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  Semua ({examConfig.totalQuestions})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setAnswerFilter('correct')}
+                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                                    answerFilter === 'correct'
+                                      ? 'bg-emerald-600 text-white border-emerald-600'
+                                      : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                  }`}
+                                >
+                                  Benar ({activeStats.correct})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setAnswerFilter('wrong')}
+                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                                    answerFilter === 'wrong'
+                                      ? 'bg-rose-600 text-white border-rose-600'
+                                      : 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100'
+                                  }`}
+                                >
+                                  Salah ({activeStats.wrong})
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setAnswerFilter('doubt')}
+                                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold border transition-all ${
+                                    answerFilter === 'doubt'
+                                      ? 'bg-amber-600 text-white border-amber-600'
+                                      : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'
+                                  }`}
+                                >
+                                  Ragu/Kosong ({activeStats.doubtful})
+                                </button>
+                              </div>
+                            </div>
+
+                            {filteredScanAnswers.length === 0 ? (
+                              <div className="py-8 text-center text-xs text-slate-500 bg-slate-50 rounded-xl border border-dashed border-slate-200">
+                                Tidak ada nomor soal pada kategori filter ini.
+                              </div>
+                            ) : (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {filteredScanAnswers.map(({ item, idx }) => {
+                                  const key = examConfig.answerKey[idx] || '';
+                                  const isDoubtful = item.status === 'ragu';
+                                  const isEmpty = !item.pilih;
+                                  const isCorrect = !isEmpty && key && item.pilih === key;
+                                  const isWrong = !isEmpty && key && item.pilih !== key;
+
+                                  let cardStyle = 'border-slate-200 bg-white';
+                                  if (isDoubtful || isEmpty) {
+                                    cardStyle = 'border-amber-400 bg-amber-50/90 ring-1 ring-amber-300';
+                                  } else if (isCorrect) {
+                                    cardStyle = 'border-emerald-200 bg-emerald-50/40';
+                                  } else if (isWrong) {
+                                    cardStyle = 'border-rose-200 bg-rose-50/40';
+                                  }
+
+                                  return (
+                                    <div key={item.no} className={`p-2.5 rounded-xl border transition-all ${cardStyle}`}>
+                                      <div className="flex items-center justify-between gap-1.5">
+                                        <div className="flex items-center gap-1">
+                                          <span className="text-xs sm:text-sm font-extrabold text-slate-800 w-6">{item.no}.</span>
+                                          {(isDoubtful || isEmpty) && <LucideIcon name="alert-triangle" className="w-4 h-4 text-amber-600 shrink-0" />}
+                                          {!isDoubtful && isCorrect && <LucideIcon name="check-circle-2" className="w-4 h-4 text-emerald-600 shrink-0" />}
+                                          {!isDoubtful && isWrong && <LucideIcon name="x-circle" className="w-4 h-4 text-rose-500 shrink-0" />}
+                                        </div>
+
+                                        <div className="flex items-center gap-1">
+                                          {activeOptions.map((opt) => {
+                                            const isChosen = item.pilih === opt;
+                                            const isKey = key === opt;
+                                            let btnClass = 'bg-white text-slate-700 border border-slate-200 active:bg-slate-200';
+
+                                            if (isChosen && isKey) {
+                                              btnClass = 'bg-emerald-600 text-white border-emerald-600 font-extrabold shadow-2xs';
+                                            } else if (isChosen && !isKey) {
+                                              btnClass = 'bg-rose-600 text-white border-rose-600 font-extrabold shadow-2xs';
+                                            } else if (!isChosen && isKey) {
+                                              btnClass = 'bg-emerald-100 text-emerald-800 border-emerald-400 font-bold';
+                                            }
+
+                                            return (
+                                              <button
+                                                key={opt}
+                                                type="button"
+                                                onClick={() => updateStudentAnswer(idx, opt)}
+                                                className={`w-8 h-8 sm:w-7 sm:h-7 rounded-lg text-xs transition-all active:scale-95 ${btnClass}`}
+                                              >
+                                                {opt}
+                                              </button>
+                                            );
+                                          })}
+                                          <button
+                                            type="button"
+                                            onClick={() => updateStudentAnswer(idx, null)}
+                                            className={`w-8 h-8 sm:w-7 sm:h-7 rounded-lg text-xs font-bold border transition-all active:scale-95 ${
+                                              isEmpty ? 'bg-slate-700 text-white border-slate-700' : 'bg-white text-slate-400 border-slate-200'
+                                            }`}
+                                          >
+                                            -
+                                          </button>
+                                        </div>
+                                      </div>
+
+                                      {(item.catatan || isDoubtful) && (
+                                        <div className="mt-1.5 text-[11px] text-amber-900 bg-amber-100 px-2 py-1 rounded-lg flex items-center justify-between">
+                                          <span>{item.catatan || 'Perlu verifikasi'}</span>
+                                          <span className="font-bold">Kunci: {key || '?'}</span>
+                                        </div>
+                                      )}
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            )}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'recap' && (
+              <div className="space-y-4 sm:space-y-5">
+                <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base sm:text-lg font-bold text-slate-800">
+                      Menu Rekap &amp; Unduh Hasil ({studentRecords.length} Siswa)
+                    </h2>
+                    <p className="text-xs text-slate-500">
+                      Kelas {examConfig.classInfo} • {examConfig.subjectName} • KKM {examConfig.kkm}
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-2 sm:flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={downloadCSV}
+                      className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
+                    >
+                      <LucideIcon name="file-spreadsheet" className="w-4 h-4 shrink-0" />
+                      <span>Unduh Excel (CSV)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={copyTableToClipboard}
+                      className="inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200"
+                    >
+                      <LucideIcon name="copy" className="w-4 h-4 shrink-0" />
+                      <span>Salin Tabel</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                    <div className="text-xs font-semibold text-slate-500">Jumlah Siswa</div>
+                    <div className="text-2xl font-black text-slate-800 mt-1">{classAnalytics.count}</div>
+                  </div>
+                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                    <div className="text-xs font-semibold text-slate-500">Rata-rata Kelas</div>
+                    <div className="text-2xl font-black text-emerald-700 mt-1">{classAnalytics.avg}</div>
+                  </div>
+                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                    <div className="text-xs font-semibold text-slate-500">Nilai Tertinggi</div>
+                    <div className="text-2xl font-black text-teal-600 mt-1">{classAnalytics.highest}</div>
+                  </div>
+                  <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs">
+                    <div className="text-xs font-semibold text-slate-500">Soal Tersulit</div>
+                    {classAnalytics.hardestQuestion ? (
+                      <div className="mt-1">
+                        <span className="text-xl sm:text-2xl font-black text-rose-600">
+                          No. {classAnalytics.hardestQuestion.no}
+                        </span>
+                        <span className="block text-[11px] text-slate-500">
+                          {classAnalytics.hardestQuestion.wrongPercent}% salah (Kunci: {classAnalytics.hardestQuestion.key})
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="text-lg font-bold text-slate-400 mt-1">-</div>
+                    )}
+                  </div>
+                </div>
+
+                <div className="bg-gradient-to-r from-emerald-50 to-teal-50 rounded-2xl border border-emerald-200 p-4 sm:p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <LucideIcon name="database" className="w-5 h-5 text-emerald-700" />
+                      <h3 className="text-sm sm:text-base font-bold text-emerald-950">
+                        Kirim ke Google Sheets (3 Tab Dinamis)
+                      </h3>
+                    </div>
+                    <p className="text-xs text-emerald-800/90">
+                      Data disimpan ke <strong>MASTER_DATA</strong> dan otomatis memperbarui <strong>DASHBOARD_ANALISIS</strong> &amp; daftar remedial.
+                    </p>
+                    <label className="inline-flex items-center gap-2 pt-1 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={autoClearAfterSheetSync}
+                        onChange={(e) => setAutoClearAfterSheetSync(e.target.checked)}
+                        className="w-4 h-4 rounded text-emerald-600"
+                      />
+                      <span className="text-xs font-semibold text-emerald-900">
+                        Kosongkan rekap lokal HP otomatis setelah terkirim ke Google Sheet
+                      </span>
+                    </label>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setShowScriptModal(true)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-white hover:bg-emerald-100/70 text-emerald-800 border border-emerald-300"
+                    >
+                      <LucideIcon name="code" className="w-4 h-4" />
+                      <span>{sheetWebhookUrl ? 'Atur URL Sheet' : 'Setup Google Sheet'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      disabled={isSyncingSheet}
+                      onClick={sendRecapToGoogleSheet}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white shadow-xs"
+                    >
+                      <LucideIcon name={isSyncingSheet ? 'refresh-cw' : 'send'} className={`w-4 h-4 ${isSyncingSheet ? 'animate-spin' : ''}`} />
+                      <span>{isSyncingSheet ? 'Mengirim...' : `Kirim ke Google Sheet (${studentRecords.length})`}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-white rounded-2xl shadow-xs border border-slate-200 overflow-hidden">
+                  <div className="p-4 sm:p-5 border-b border-slate-100 space-y-3">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <h2 className="text-base sm:text-lg font-bold text-slate-800">
+                        Daftar Nilai Siswa — {examConfig.classInfo} ({examConfig.subjectName})
+                      </h2>
+
+                      {studentRecords.length > 0 && (
+                        <div>
+                          {confirmClearAll ? (
+                            <div className="flex items-center gap-1.5 bg-rose-50 border border-rose-200 px-2.5 py-1.5 rounded-xl">
+                              <span className="text-xs font-bold text-rose-700">Hapus semua?</span>
+                              <button
+                                onClick={() => {
+                                  setStudentRecords([]);
+                                  setConfirmClearAll(false);
+                                  showToast('Semua data rekap dihapus.', 'info');
+                                }}
+                                className="px-2.5 py-1 bg-rose-600 text-white text-xs font-bold rounded-lg"
+                              >
+                                Ya
+                              </button>
+                              <button
+                                onClick={() => setConfirmClearAll(false)}
+                                className="px-2.5 py-1 bg-white text-slate-600 text-xs font-semibold rounded-lg border border-slate-200"
+                              >
+                                Batal
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setConfirmClearAll(true)}
+                              className="inline-flex items-center gap-1 px-3 py-2 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-50 border border-rose-200"
+                            >
+                              <LucideIcon name="trash-2" className="w-4 h-4" />
+                              <span>Kosongkan</span>
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {studentRecords.length > 0 && (
+                      <div className="relative">
+                        <LucideIcon name="search" className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                        <input
+                          type="text"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Cari nama siswa, kelas, atau nomor peserta..."
+                          className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-xs sm:text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  {studentRecords.length === 0 ? (
+                    <div className="p-10 text-center">
+                      <LucideIcon name="users" className="w-10 h-10 text-slate-300 mx-auto mb-2" />
+                      <h3 className="text-sm font-bold text-slate-700">Belum Ada Data di Rekap Lokal</h3>
+                      <p className="text-xs text-slate-500 mt-1 mb-4">
+                        Jepret lembar jawaban di Tab Antrean lalu tap &quot;Simpan ke Rekap &amp; Hapus Foto&quot;.
+                      </p>
+                      <button
+                        onClick={() => setActiveTab('scan')}
+                        className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold px-4 py-2.5 rounded-xl"
+                      >
+                        <LucideIcon name="camera" className="w-4 h-4" />
+                        <span>Mulai Jepret Lembar Ujian</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-xs sm:text-sm">
+                        <thead>
+                          <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 text-[11px] uppercase">
+                            <th className="py-3 px-3 sm:px-4 font-bold">No</th>
+                            <th className="py-3 px-3 sm:px-4 font-bold">Nama Siswa</th>
+                            <th className="py-3 px-3 font-bold">Kelas</th>
+                            <th className="py-3 px-2.5 font-bold text-center text-emerald-700">Benar</th>
+                            <th className="py-3 px-2.5 font-bold text-center text-rose-600">Salah</th>
+                            <th className="py-3 px-2.5 font-bold text-center text-slate-500">Kosong</th>
+                            <th className="py-3 px-3 font-bold text-right">Skor PG</th>
+                            {examConfig.useEssay && <th className="py-3 px-3 font-bold text-right">Uraian</th>}
+                            <th className="py-3 px-3 sm:px-4 font-bold text-right bg-emerald-50/70 text-emerald-900">Nilai Akhir</th>
+                            <th className="py-3 px-3 font-bold text-center">Status</th>
+                            <th className="py-3 px-3 font-bold text-center">Aksi</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {filteredRecords.map((rec, idx) => {
+                            const isTuntas = rec.finalScore >= (Number(examConfig.kkm) || 75);
+                            return (
+                              <tr key={rec.id} className="hover:bg-slate-50/80">
+                                <td className="py-3 px-3 sm:px-4 font-semibold text-slate-500">{idx + 1}</td>
+                                <td className="py-3 px-3 sm:px-4">
+                                  <div className="font-bold text-slate-800">{rec.nama_siswa}</div>
+                                  <div className="text-[11px] text-slate-400 font-mono">{rec.nomor_peserta}</div>
+                                </td>
+                                <td className="py-3 px-3 text-slate-700 font-medium">{rec.kelas}</td>
+                                <td className="py-3 px-2.5 text-center font-bold text-emerald-600">{rec.correct}</td>
+                                <td className="py-3 px-2.5 text-center font-semibold text-rose-600">{rec.wrong}</td>
+                                <td className="py-3 px-2.5 text-center text-slate-500">{rec.empty}</td>
+                                <td className="py-3 px-3 text-right font-semibold text-slate-700">{rec.pgScore}</td>
+                                {examConfig.useEssay && <td className="py-3 px-3 text-right font-semibold text-slate-700">{rec.essayScore}</td>}
+                                <td className="py-3 px-3 sm:px-4 text-right font-black text-emerald-800 bg-emerald-50/40">{rec.finalScore}</td>
+                                <td className="py-3 px-3 text-center">
+                                  <span
+                                    className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full ${
+                                      isTuntas ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                                    }`}
+                                  >
+                                    {isTuntas ? 'TUNTAS' : 'REMEDIAL'}
+                                  </span>
+                                </td>
+                                <td className="py-3 px-3 text-center">
+                                  {confirmDeleteId === rec.id ? (
+                                    <div className="inline-flex items-center gap-1">
+                                      <button
+                                        onClick={() => {
+                                          setStudentRecords((prev) => prev.filter((r) => r.id !== rec.id));
+                                          setConfirmDeleteId(null);
+                                          showToast('Data siswa dihapus.', 'info');
+                                        }}
+                                        className="px-2 py-1 bg-rose-600 text-white text-[11px] font-bold rounded-lg"
+                                      >
+                                        Hapus
+                                      </button>
+                                      <button
+                                        onClick={() => setConfirmDeleteId(null)}
+                                        className="px-2 py-1 bg-slate-200 text-slate-700 text-[11px] rounded-lg"
+                                      >
+                                        Batal
+                                      </button>
+                                    </div>
+                                  ) : (
+                                    <div className="inline-flex items-center gap-1">
+                                      <button
+                                        onClick={() => handleEditFromRecap(rec)}
+                                        className="p-2 rounded-lg text-slate-600 hover:text-emerald-700 hover:bg-emerald-50"
+                                      >
+                                        <LucideIcon name="edit-3" className="w-4 h-4" />
+                                      </button>
+                                      <button
+                                        onClick={() => setConfirmDeleteId(rec.id)}
+                                        className="p-2 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                      >
+                                        <LucideIcon name="trash-2" className="w-4 h-4" />
+                                      </button>
+                                    </div>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {activeTab === 'print' && (
+              <div className="space-y-4">
+                <div className="no-print bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
+                      <LucideIcon name="printer" className="w-5 h-5 text-emerald-600" />
+                      Template Lembar Jawaban Standar ({activeOptions[0]}–{activeOptions[activeOptions.length - 1]})
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Tata letak kotak silang otomatis mengikuti pengaturan {activeOptions.length} opsi.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold px-5 py-3 rounded-xl shadow-sm"
+                  >
+                    <LucideIcon name="printer" className="w-4 h-4" />
+                    <span>Print / Simpan PDF</span>
+                  </button>
+                </div>
+
+                <div className="print-area bg-white border border-slate-300 shadow-sm rounded-xl p-6 sm:p-8 max-w-4xl mx-auto text-black font-serif">
+                  <div className="text-center border-b-2 border-black pb-2 mb-4">
+                    <h3 className="text-base sm:text-lg font-bold uppercase tracking-wide">
+                      LEMBAR JAWABAN {examConfig.examName}
+                    </h3>
+                  </div>
+
+                  <table className="w-full border-collapse border border-black text-xs sm:text-sm mb-5">
+                    <tbody>
+                      <tr>
+                        <td className="border border-black px-2.5 py-1.5 w-44 font-semibold">Nama</td>
+                        <td className="border border-black px-2.5 py-1.5">:</td>
+                      </tr>
+                      <tr>
+                        <td className="border border-black px-2.5 py-1.5 font-semibold">Nomer Peserta</td>
+                        <td className="border border-black px-2.5 py-1.5">:</td>
+                      </tr>
+                      <tr>
+                        <td className="border border-black px-2.5 py-1.5 font-semibold">Kelas</td>
+                        <td className="border border-black px-2.5 py-1.5">: {examConfig.classInfo}</td>
+                      </tr>
+                      <tr>
+                        <td className="border border-black px-2.5 py-1.5 font-semibold">Nama Mata Pelajaran</td>
+                        <td className="border border-black px-2.5 py-1.5">: {examConfig.subjectName}</td>
+                      </tr>
+                      <tr>
+                        <td className="border border-black px-2.5 py-1.5 font-semibold">Guru Mapel</td>
+                        <td className="border border-black px-2.5 py-1.5">: {examConfig.teacherName}</td>
+                      </tr>
+                      <tr>
+                        <td className="border border-black px-2.5 py-1.5 font-semibold">Hari &amp; Tanggal</td>
+                        <td className="border border-black px-2.5 py-1.5">:</td>
+                      </tr>
+                      <tr>
+                        <td className="border border-black px-2.5 py-2.5 font-semibold">Ttd</td>
+                        <td className="border border-black px-2.5 py-2.5">:</td>
+                      </tr>
+                    </tbody>
+                  </table>
+
+                  <div className="mb-5">
+                    <p className="font-bold text-xs sm:text-sm mb-2.5">
+                      I. Pilihan Ganda (Berikan tanda (X) pada jawaban yang paling benar)
+                    </p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 print:grid-cols-3 gap-4">
+                      {threeColumnsIndices.map((colIndices, colIdx) => (
+                        <table key={colIdx} className="w-full border-collapse border border-black text-xs text-center">
+                          <tbody>
+                            {colIndices.map((qIdx) => (
+                              <tr key={qIdx}>
+                                <td className="border border-black py-1 px-1.5 font-semibold w-8 bg-slate-50 print:bg-transparent">
+                                  {qIdx + 1}.
+                                </td>
+                                {activeOptions.map((opt) => (
+                                  <td key={opt} className="border border-black py-1 px-1.5 font-sans font-medium">
+                                    {opt}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div>
+                    <p className="font-bold text-xs sm:text-sm mb-3">II. Uraian</p>
+                    <div className="space-y-4">
+                      {Array.from({ length: 8 }).map((_, i) => (
+                        <div key={i} className="border-b border-dotted border-black h-4 w-full" />
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </main>
+        </div>
+      );
+    }
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<App />);
+  </script>
+</body>
+</html>
