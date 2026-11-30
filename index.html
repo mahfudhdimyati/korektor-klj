@@ -145,53 +145,114 @@
     const SAMPLE_KEY_STRING = 'BACABABBAADBCABACDBCDABACDBACABACDBCDABACDBAC';
 
     // Kode Google Apps Script 3 Tab Dinamis (MASTER_DATA, DASHBOARD_ANALISIS, DAFTAR_PENGGUNA)
-    const APPS_SCRIPT_SNIPPET = `function doPost(e) {
+    const APPS_SCRIPT_SNIPPET = `function doGet(e) {
+  try {
+    var action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'get_students';
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    if (action === 'get_students') {
+      var studentSheet = getOrCreateMasterStudentSheet_(ss);
+      var lastRow = studentSheet.getLastRow();
+      var students = [];
+
+      if (lastRow > 1) {
+        var values = studentSheet.getRange(2, 1, lastRow - 1, 3).getValues();
+        for (var i = 0; i < values.length; i++) {
+          var noPeserta = (values[i][0] || '').toString().trim();
+          var namaSiswa = (values[i][1] || '').toString().trim();
+          var kelas = (values[i][2] || '').toString().trim().toUpperCase();
+          if (namaSiswa) {
+            students.push({
+              nomor_peserta: noPeserta || '-',
+              nama_siswa: namaSiswa,
+              kelas: kelas || '-'
+            });
+          }
+        }
+      }
+
+      return jsonResponse_({
+        status: 'success',
+        action: 'get_students',
+        count: students.length,
+        students: students
+      });
+    }
+
+    return jsonResponse_({ status: 'ok', message: 'KLJ Apps Script Web App Aktif' });
+  } catch (err) {
+    return jsonResponse_({ status: 'error', message: err.toString() });
+  }
+}
+
+function doPost(e) {
   try {
     var payload = JSON.parse(e.postData.contents);
     var ss = SpreadsheetApp.getActiveSpreadsheet();
     var action = payload.action || 'save_scores';
     var timestamp = Utilities.formatDate(new Date(), 'Asia/Jakarta', 'dd/MM/yyyy HH:mm:ss');
 
+    // =========================================================================
+    // 1. PENCATATAN PENGGUNA BARU (GERBANG LAPISAN 2: NAMA & MADRASAH)
+    // =========================================================================
     if (action === 'register_user') {
       var userSheet = getOrCreateUserSheet_(ss);
       var namaGuru = (payload.teacherName || '-').toString().trim();
       var madrasah = (payload.schoolName || '-').toString().trim();
       var deviceInfo = (payload.deviceInfo || '-').toString().trim();
+
       var lastRow = userSheet.getLastRow();
       var isDuplicate = false;
       if (lastRow > 1) {
         var existing = userSheet.getRange(2, 2, lastRow - 1, 2).getValues();
         for (var i = 0; i < existing.length; i++) {
-          if (existing[i][0].toString().toLowerCase() === namaGuru.toLowerCase() &&
-              existing[i][1].toString().toLowerCase() === madrasah.toLowerCase()) {
+          if (
+            existing[i][0].toString().toLowerCase() === namaGuru.toLowerCase() &&
+            existing[i][1].toString().toLowerCase() === madrasah.toLowerCase()
+          ) {
             isDuplicate = true;
             userSheet.getRange(i + 2, 4).setValue(timestamp);
             break;
           }
         }
       }
-      if (!isDuplicate) userSheet.appendRow([timestamp, namaGuru, madrasah, timestamp, deviceInfo]);
+
+      if (!isDuplicate) {
+        userSheet.appendRow([timestamp, namaGuru, madrasah, timestamp, deviceInfo]);
+      }
+
       return jsonResponse_({ status: 'success', action: 'register_user' });
     }
 
+    // Pastikan Tab Utama Selalu Siap
+    getOrCreateMasterStudentSheet_(ss);
     var masterSheet = getOrCreateMasterSheet_(ss);
     var dashSheet = getOrCreateDashboardSheet_(ss);
 
+    // =========================================================================
+    // 2. INISIALISASI KELAS & MAPEL BARU KE DROPDOWN DASHBOARD
+    // =========================================================================
     if (action === 'init_class_mapel') {
       var kelasBaru = (payload.classInfo || '').toString().trim().toUpperCase();
       var mapelBaru = (payload.subjectName || '').toString().trim().toUpperCase();
       var kkmBaru = Number(payload.kkm) || 75;
+
       registerClassMapelOption_(dashSheet, kelasBaru, mapelBaru, kkmBaru);
       return jsonResponse_({ status: 'success', action: 'init_class_mapel' });
     }
 
+    // =========================================================================
+    // 3. SIMPAN REKAP NILAI SISWA KE MASTER_DATA (APPEND-ONLY)
+    // =========================================================================
     var examName = (payload.examName || 'Asesmen').toString().trim();
     var mapel = (payload.subjectName || 'UMUM').toString().trim().toUpperCase();
     var kelasGlobal = (payload.classInfo || 'SEMUA').toString().trim().toUpperCase();
     var kkm = Number(payload.kkm) || 75;
     var records = payload.records || [];
 
-    if (records.length === 0) return jsonResponse_({ status: 'error', message: 'Data kosong' });
+    if (records.length === 0) {
+      return jsonResponse_({ status: 'error', message: 'Data nilai kosong' });
+    }
 
     var rowsToAppend = [];
     var uniqueClasses = {};
@@ -199,21 +260,34 @@
     records.forEach(function (r) {
       var kelasSiswa = (r.kelas && r.kelas !== '-' ? r.kelas : kelasGlobal).toString().trim().toUpperCase();
       uniqueClasses[kelasSiswa] = true;
+
       var finalScore = Number(r.finalScore) || 0;
       var status = finalScore >= kkm ? 'TUNTAS' : 'REMEDIAL';
       var jwbList = Array.isArray(r.jawabanList) ? r.jawabanList : [];
       var benarFlags = Array.isArray(r.benarFlags) ? r.benarFlags : [];
 
       var row = [
-        timestamp, examName, kelasSiswa, mapel, r.nomor_peserta || '-',
-        r.nama_siswa || '-', Number(r.correct) || 0, Number(r.wrong) || 0,
-        Number(r.empty) || 0, Number(r.pgScore) || 0, Number(r.essayScore) || 0,
-        finalScore, kkm, status
+        timestamp,
+        examName,
+        kelasSiswa,
+        mapel,
+        r.nomor_peserta || '-',
+        r.nama_siswa || '-',
+        Number(r.correct) || 0,
+        Number(r.wrong) || 0,
+        Number(r.empty) || 0,
+        Number(r.pgScore) || 0,
+        Number(r.essayScore) || 0,
+        finalScore,
+        kkm,
+        status
       ];
+
       for (var q = 0; q < 60; q++) {
         row.push(benarFlags[q] === 1 ? 1 : (q < jwbList.length ? 0 : ''));
       }
       row.push(jwbList.join(','));
+
       rowsToAppend.push(row);
     });
 
@@ -228,6 +302,19 @@
   } catch (err) {
     return jsonResponse_({ status: 'error', message: err.toString() });
   }
+}
+
+function getOrCreateMasterStudentSheet_(ss) {
+  var sheet = ss.getSheetByName('MASTER_SISWA');
+  if (!sheet) {
+    sheet = ss.insertSheet('MASTER_SISWA');
+    sheet.appendRow(['No. Peserta', 'Nama Siswa', 'Kelas']);
+    sheet.getRange('A1:C1').setFontWeight('bold').setBackground('#047857').setFontColor('#ffffff');
+    sheet.setFrozenRows(1);
+    sheet.appendRow(['001/VIII/ASAS/2026', 'Contoh Nama Siswa', 'VIII A']);
+    sheet.autoResizeColumns(1, 3);
+  }
+  return sheet;
 }
 
 function getOrCreateUserSheet_(ss) {
@@ -246,8 +333,14 @@ function getOrCreateMasterSheet_(ss) {
   var sheet = ss.getSheetByName('MASTER_DATA');
   if (!sheet) {
     sheet = ss.insertSheet('MASTER_DATA');
-    var headers = ['Waktu Kirim', 'Judul Ujian', 'Kelas', 'Mata Pelajaran', 'No. Peserta', 'Nama Siswa', 'Benar', 'Salah', 'Kosong', 'Skor PG', 'Skor Uraian', 'Nilai Akhir', 'KKM', 'Status'];
-    for (var q = 1; q <= 60; q++) headers.push('B' + q);
+    var headers = [
+      'Waktu Kirim', 'Judul Ujian', 'Kelas', 'Mata Pelajaran', 'No. Peserta',
+      'Nama Siswa', 'Benar', 'Salah', 'Kosong', 'Skor PG', 'Skor Uraian',
+      'Nilai Akhir', 'KKM', 'Status'
+    ];
+    for (var q = 1; q <= 60; q++) {
+      headers.push('B' + q);
+    }
     headers.push('Rincian Jawaban');
     sheet.appendRow(headers);
     sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#0f766e').setFontColor('#ffffff');
@@ -260,14 +353,19 @@ function getOrCreateDashboardSheet_(ss) {
   var sheet = ss.getSheetByName('DASHBOARD_ANALISIS');
   if (!sheet) {
     sheet = ss.insertSheet('DASHBOARD_ANALISIS');
+
     sheet.getRange('A1').setValue('DASHBOARD REKAP NILAI, ANALISIS BUTIR SOAL & REMEDIAL').setFontSize(14).setFontWeight('bold').setFontColor('#065f46');
     sheet.getRange('A2').setValue('Pilih Kelas & Mata Pelajaran pada sel kuning di bawah; seluruh tabel otomatis menyesuaikan.').setFontStyle('italic').setFontColor('#475569');
+
     sheet.getRange('A4').setValue('PILIH KELAS:').setFontWeight('bold');
     sheet.getRange('B4').setValue('VIII').setBackground('#fef08a').setFontWeight('bold').setBorder(true, true, true, true, false, false);
+
     sheet.getRange('D4').setValue('PILIH MAPEL:').setFontWeight('bold');
     sheet.getRange('E4').setValue('INFORMATIKA').setBackground('#fef08a').setFontWeight('bold').setBorder(true, true, true, true, false, false);
+
     sheet.getRange('G4').setValue('KKM AKTIF:').setFontWeight('bold');
     sheet.getRange('H4').setValue(75).setBackground('#fef08a').setFontWeight('bold').setBorder(true, true, true, true, false, false);
+
     sheet.getRange('Z1').setValue('DAFTAR_KELAS').setFontWeight('bold');
     sheet.getRange('AA1').setValue('DAFTAR_MAPEL').setFontWeight('bold');
     sheet.getRange('Z2').setValue('VIII');
@@ -279,15 +377,22 @@ function getOrCreateDashboardSheet_(ss) {
     sheet.getRange('E4').setDataValidation(ruleMapel);
 
     sheet.getRange('A6').setValue('1. REKAP NILAI SISWA').setFontWeight('bold').setFontSize(11);
-    sheet.getRange('A7:I7').setValues([['No. Peserta', 'Nama Siswa', 'Benar', 'Salah', 'Kosong', 'Skor PG', 'Uraian', 'Nilai Akhir', 'Status']]).setFontWeight('bold').setBackground('#0f766e').setFontColor('#ffffff');
-    sheet.getRange('A8').setFormula('=IFERROR(QUERY(MASTER_DATA!C2:N; "SELECT E, F, G, H, I, J, K, L, N WHERE C = \\'"&B4&"\\' AND D = \\'"&E4&"\\' ORDER BY F ASC"; 0); "Belum ada data untuk Kelas & Mapel ini")');
+    var rekapHeaders = ['No. Peserta', 'Nama Siswa', 'Benar', 'Salah', 'Kosong', 'Skor PG', 'Uraian', 'Nilai Akhir', 'Status'];
+    sheet.getRange('A7:I7').setValues([rekapHeaders]).setFontWeight('bold').setBackground('#0f766e').setFontColor('#ffffff');
+    sheet.getRange('A8').setFormula(
+      '=IFERROR(QUERY(MASTER_DATA!C2:N; "SELECT E, F, G, H, I, J, K, L, N WHERE C = \'"&B4&"\' AND D = \'"&E4&"\' ORDER BY F ASC"; 0); "Belum ada data untuk Kelas & Mapel ini")'
+    );
 
     sheet.getRange('K6').setValue('2. DAFTAR SISWA REMEDIAL (Nilai < KKM)').setFontWeight('bold').setFontSize(11).setFontColor('#b91c1c');
-    sheet.getRange('K7:N7').setValues([['No. Peserta', 'Nama Siswa', 'Nilai Akhir', 'Kurang Poin']]).setFontWeight('bold').setBackground('#b91c1c').setFontColor('#ffffff');
-    sheet.getRange('K8').setFormula('=IFERROR(QUERY(MASTER_DATA!C2:N; "SELECT E, F, L, ("&H4&" - L) WHERE C = \\'"&B4&"\\' AND D = \\'"&E4&"\\' AND L < "&H4&" ORDER BY L ASC"; 0); "Semua siswa tuntas")');
+    var remHeaders = ['No. Peserta', 'Nama Siswa', 'Nilai Akhir', 'Kurang Poin'];
+    sheet.getRange('K7:N7').setValues([remHeaders]).setFontWeight('bold').setBackground('#b91c1c').setFontColor('#ffffff');
+    sheet.getRange('K8').setFormula(
+      '=IFERROR(QUERY(MASTER_DATA!C2:N; "SELECT E, F, L, ("&H4&" - L) WHERE C = \'"&B4&"\' AND D = \'"&E4&"\' AND L < "&H4&" ORDER BY L ASC"; 0); "Semua siswa tuntas")'
+    );
 
     sheet.getRange('P6').setValue('3. ANALISIS BUTIR SOAL (No. 1 - 60)').setFontWeight('bold').setFontSize(11).setFontColor('#1d4ed8');
-    sheet.getRange('P7:T7').setValues([['No. Soal', 'Jml Benar', 'Jml Peserta', 'Daya Serap (%)', 'Kategori']]).setFontWeight('bold').setBackground('#1d4ed8').setFontColor('#ffffff');
+    var anHeaders = ['No. Soal', 'Jml Benar', 'Jml Peserta', 'Daya Serap (%)', 'Kategori'];
+    sheet.getRange('P7:T7').setValues([anHeaders]).setFontWeight('bold').setBackground('#1d4ed8').setFontColor('#ffffff');
 
     var anFormulas = [];
     for (var q = 1; q <= 60; q++) {
@@ -308,15 +413,21 @@ function getOrCreateDashboardSheet_(ss) {
 function registerClassMapelOption_(dashSheet, kelas, mapel, kkm) {
   if (kelas) {
     var kValues = dashSheet.getRange('Z2:Z100').getValues().flat().filter(String);
-    if (kValues.indexOf(kelas) === -1) dashSheet.getRange(kValues.length + 2, 26).setValue(kelas);
+    if (kValues.indexOf(kelas) === -1) {
+      dashSheet.getRange(kValues.length + 2, 26).setValue(kelas);
+    }
     dashSheet.getRange('B4').setValue(kelas);
   }
   if (mapel) {
     var mValues = dashSheet.getRange('AA2:AA100').getValues().flat().filter(String);
-    if (mValues.indexOf(mapel) === -1) dashSheet.getRange(mValues.length + 2, 27).setValue(mapel);
+    if (mValues.indexOf(mapel) === -1) {
+      dashSheet.getRange(mValues.length + 2, 27).setValue(mapel);
+    }
     dashSheet.getRange('E4').setValue(mapel);
   }
-  if (kkm) dashSheet.getRange('H4').setValue(kkm);
+  if (kkm) {
+    dashSheet.getRange('H4').setValue(kkm);
+  }
 }
 
 function columnToLetter_(column) {
@@ -331,7 +442,8 @@ function columnToLetter_(column) {
 
 function jsonResponse_(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
-}`;
+}
+`;
 
     const DEMO_SCAN_RESULT = {
       nama_siswa: 'Najwa Khoirina Latifah',
@@ -573,19 +685,136 @@ function jsonResponse_(obj) {
         } catch {}
       }, [masterStudents]);
 
-      const syncMasterStudentsFromSheet = useCallback(async () => {
+      const [isSyncingMasterStudents, setIsSyncingMasterStudents] = useState(false);
+
+      const normalizeTextForMatch = (str) =>
+        String(str || '')
+          .toLowerCase()
+          .replace(/[^a-z0-9]/g, '');
+
+      const levenshteinDistance = (a, b) => {
+        if (!a.length) return b.length;
+        if (!b.length) return a.length;
+        const matrix = Array.from({ length: b.length + 1 }, (_, i) => [i]);
+        for (let j = 0; j <= a.length; j++) matrix[0][j] = j;
+        for (let i = 1; i <= b.length; i++) {
+          for (let j = 1; j <= a.length; j++) {
+            const cost = b[i - 1] === a[j - 1] ? 0 : 1;
+            matrix[i][j] = Math.min(
+              matrix[i - 1][j] + 1,
+              matrix[i][j - 1] + 1,
+              matrix[i - 1][j - 1] + cost
+            );
+          }
+        }
+        return matrix[b.length][a.length];
+      };
+
+      const findBestMasterStudentMatch = useCallback(
+        (rawName, rawNumber, rawClass) => {
+          if (!Array.isArray(masterStudents) || masterStudents.length === 0) return null;
+
+          const cleanNum = normalizeTextForMatch(rawNumber);
+          const cleanName = normalizeTextForMatch(rawName);
+          const cleanClass = normalizeTextForMatch(rawClass);
+
+          // 1. Cek kecocokan Nomor Peserta persis atau hampir persis (minimal 3 karakter angka/kode)
+          if (cleanNum.length >= 2 && cleanNum !== '-') {
+            const exactNum = masterStudents.find(
+              (s) => normalizeTextForMatch(s.nomor_peserta) === cleanNum
+            );
+            if (exactNum) return { student: exactNum, matchType: 'Nomor Peserta Persis' };
+
+            // Cek jika awalan nomor peserta (misal "081" di "081/PSAS/...") cocok
+            const prefixRaw = String(rawNumber || '').split('/')[0].replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+            if (prefixRaw.length >= 2) {
+              const numMatches = masterStudents.filter((s) => {
+                const sPrefix = String(s.nomor_peserta || '').split('/')[0].replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
+                return sPrefix === prefixRaw || normalizeTextForMatch(s.nomor_peserta).startsWith(prefixRaw);
+              });
+              if (numMatches.length === 1) {
+                return { student: numMatches[0], matchType: 'Nomor Peserta' };
+              }
+              if (numMatches.length > 1 && cleanName.length >= 3) {
+                // Pilih yang namanya paling mirip di antara nomor yang sama
+                let bestSub = null;
+                let bestSubScore = 0;
+                numMatches.forEach((s) => {
+                  const sName = normalizeTextForMatch(s.nama_siswa);
+                  const maxLen = Math.max(cleanName.length, sName.length) || 1;
+                  const sim = 1 - levenshteinDistance(cleanName, sName) / maxLen;
+                  if (sim > bestSubScore) {
+                    bestSubScore = sim;
+                    bestSub = s;
+                  }
+                });
+                if (bestSub) return { student: bestSub, matchType: 'No. Peserta & Nama' };
+              }
+            }
+          }
+
+          // 2. Pencocokan kemiripan Nama Siswa (Fuzzy Matching)
+          if (cleanName.length >= 3) {
+            let bestStudent = null;
+            let bestScore = 0;
+
+            masterStudents.forEach((s) => {
+              const sName = normalizeTextForMatch(s.nama_siswa);
+              if (!sName) return;
+              const maxLen = Math.max(cleanName.length, sName.length);
+              const dist = levenshteinDistance(cleanName, sName);
+              let sim = 1 - dist / maxLen;
+
+              // Bonus kecil jika kelas cocok
+              const sClass = normalizeTextForMatch(s.kelas);
+              if (cleanClass && sClass && (sClass === cleanClass || sClass.includes(cleanClass) || cleanClass.includes(sClass))) {
+                sim += 0.08;
+              }
+              // Bonus jika salah satu mengandung kata depan/belakang yang sama
+              if (sName.includes(cleanName) || cleanName.includes(sName)) {
+                sim += 0.12;
+              }
+
+              if (sim > bestScore) {
+                bestScore = sim;
+                bestStudent = s;
+              }
+            });
+
+            if (bestStudent && bestScore >= 0.52) {
+              return { student: bestStudent, matchType: 'Kemiripan Nama' };
+            }
+          }
+
+          return null;
+        },
+        [masterStudents]
+      );
+
+      const syncMasterStudentsFromSheet = useCallback(async (manualTrigger = false) => {
         const url = sheetWebhookUrl.trim();
-        if (!url) return;
+        if (!url) {
+          if (manualTrigger) showToast('Isi URL Webhook Google Sheets terlebih dahulu.', 'error');
+          return;
+        }
+        setIsSyncingMasterStudents(true);
         try {
           const sep = url.includes('?') ? '&' : '?';
           const res = await fetch(`${url}${sep}action=get_students`);
           const json = await res.json();
           if (json?.status === 'success' && Array.isArray(json.students)) {
             setMasterStudents(json.students);
-            showToast(`Sinkronisasi ${json.students.length} data MASTER_SISWA berhasil!`);
+            showToast(`Berhasil menarik ${json.students.length} data MASTER_SISWA dari Google Sheet!`);
+          } else if (manualTrigger) {
+            showToast(json?.message || 'Tab MASTER_SISWA kosong atau script belum diperbarui.', 'error');
           }
         } catch (err) {
           console.warn('Gagal tarik MASTER_SISWA:', err);
+          if (manualTrigger) {
+            showToast('Gagal menarik MASTER_SISWA. Pastikan Deploy Apps Script versi terbaru.', 'error');
+          }
+        } finally {
+          setIsSyncingMasterStudents(false);
         }
       }, [sheetWebhookUrl, showToast]);
 
@@ -979,7 +1208,7 @@ ATURAN PEMBACAAN KETAT:
    - Jika satu huruf ditandai jelas, isi j dengan huruf kapital tersebut dan r = 0.
    - Jika ada tanda coretan/ganti jawaban lalu menandai huruf lain, pilih huruf yang bersih dan isi r = 1.
    - Jika goresan berada tepat di garis batas antara dua huruf sehingga meragukan, pilih huruf terdekat dan isi r = 1.
-   - Jika kosong tidak dijawab, isi j = "" dan r = 1.${masterStudents.length > 0 ? `\n4. REFERENSI MASTER SISWA (WAJIB COCOKKAN TERDEKAT): Cocokkan hasil bacaan tulisan tangan Nama Siswa (n), Nomor Peserta (p), dan Kelas (k) dengan daftar resmi berikut agar presisi tanpa salah ketik:\n${masterStudents.slice(0, 250).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa} | ${s.kelas}`).join('\n')}` : ''}`;
+   - Jika kosong tidak dijawab, isi j = "" dan r = 1.${masterStudents.length > 0 ? `\n4. REFERENSI MASTER SISWA (WAJIB PILIH PERSIS DARI DAFTAR INI): Cocokkan hasil bacaan tulisan tangan Nama Siswa (n), Nomor Peserta (p), dan Kelas (k) dengan daftar resmi berikut. Jika menemukan siswa yang cocok, WAJIB keluarkan nilai n, p, dan k PERSIS SAMA seperti tertulis di daftar resmi ini (jangan mengarang ejaan baru):\n${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa} | ${s.kelas}`).join('\n')}` : ''}`;
 
           let preferred = 'gemini-3.8-flash';
           try { preferred = localStorage.getItem('ljk_preferred_gemini_model') || 'gemini-3.8-flash'; } catch {}
@@ -1065,10 +1294,16 @@ ATURAN PEMBACAAN KETAT:
                 };
               });
 
+              const rawAiName = parsed.n || 'Siswa Tanpa Nama';
+              const rawAiNum = parsed.p || '-';
+              const rawAiClass = parsed.k || examConfig.classInfo || '-';
+              const matchedMaster = findBestMasterStudentMatch(rawAiName, rawAiNum, rawAiClass);
+
               return {
-                nama_siswa: parsed.n || 'Siswa Tanpa Nama',
-                nomor_peserta: parsed.p || '-',
-                kelas: parsed.k || examConfig.classInfo || '-',
+                nama_siswa: matchedMaster ? matchedMaster.student.nama_siswa : rawAiName,
+                nomor_peserta: matchedMaster ? matchedMaster.student.nomor_peserta : rawAiNum,
+                kelas: matchedMaster && matchedMaster.student.kelas !== '-' ? matchedMaster.student.kelas : rawAiClass,
+                matchedFromMaster: matchedMaster ? matchedMaster.matchType : null,
                 essayScore: 0,
                 jawaban: normalizedAnswers,
               };
@@ -1084,7 +1319,7 @@ ATURAN PEMBACAAN KETAT:
           }
           throw new Error(lastErrMsg);
         },
-        [resolvedApiKey, examConfig.totalQuestions, examConfig.optionCount, examConfig.classInfo, activeOptions, masterStudents]
+        [resolvedApiKey, examConfig.totalQuestions, examConfig.optionCount, examConfig.classInfo, activeOptions, masterStudents, findBestMasterStudentMatch]
       );
 
       useEffect(() => {
@@ -2195,6 +2430,20 @@ ATURAN PEMBACAAN KETAT:
                         placeholder="https://script.google.com/macros/s/.../exec"
                         className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
+                      <div className="mt-2 flex items-center justify-between gap-2">
+                        <span className={`text-[11px] font-bold ${masterStudents.length > 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
+                          Master Siswa: {masterStudents.length} data
+                        </span>
+                        <button
+                          type="button"
+                          disabled={isSyncingMasterStudents}
+                          onClick={() => syncMasterStudentsFromSheet(true)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-bold"
+                        >
+                          <LucideIcon name="refresh-cw" className={`w-3 h-3 ${isSyncingMasterStudents ? 'animate-spin' : ''}`} />
+                          <span>{isSyncingMasterStudents ? 'Menarik...' : 'Tarik Master Siswa'}</span>
+                        </button>
+                      </div>
                     </div>
 
                     <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
@@ -2584,6 +2833,61 @@ ATURAN PEMBACAAN KETAT:
                                   : `REMEDIAL (< KKM ${examConfig.kkm})`}
                               </span>
                             </div>
+
+                            {masterStudents.length > 0 && (
+                              <div className="mb-3 bg-emerald-50/80 border border-emerald-200 rounded-xl p-2.5">
+                                <div className="flex items-center justify-between gap-2 mb-1">
+                                  <label className="text-[11px] font-bold text-emerald-900 flex items-center gap-1">
+                                    <LucideIcon name="user-check" className="w-3.5 h-3.5 text-emerald-700" />
+                                    <span>Pilih Cepat dari MASTER_SISWA ({masterStudents.length} siswa):</span>
+                                  </label>
+                                  {activeScanItem.data.matchedFromMaster && (
+                                    <span className="text-[10px] font-extrabold bg-emerald-600 text-white px-2 py-0.5 rounded-full">
+                                      Cocok Otomatis ({activeScanItem.data.matchedFromMaster})
+                                    </span>
+                                  )}
+                                </div>
+                                <select
+                                  value={
+                                    masterStudents.findIndex(
+                                      (s) =>
+                                        s.nama_siswa === activeScanItem.data.nama_siswa &&
+                                        s.nomor_peserta === activeScanItem.data.nomor_peserta
+                                    )
+                                  }
+                                  onChange={(e) => {
+                                    const idx = Number(e.target.value);
+                                    if (idx >= 0 && masterStudents[idx]) {
+                                      const chosen = masterStudents[idx];
+                                      setScanQueue((prev) =>
+                                        prev.map((item) =>
+                                          item.id === activeScanItem.id
+                                            ? {
+                                                ...item,
+                                                data: {
+                                                  ...item.data,
+                                                  nama_siswa: chosen.nama_siswa,
+                                                  nomor_peserta: chosen.nomor_peserta,
+                                                  kelas: chosen.kelas !== '-' ? chosen.kelas : item.data.kelas,
+                                                  matchedFromMaster: 'Dipilih Manual',
+                                                },
+                                              }
+                                            : item
+                                        )
+                                      );
+                                    }
+                                  }}
+                                  className="w-full px-3 py-2 rounded-lg border border-emerald-300 bg-white text-xs sm:text-sm font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                                >
+                                  <option value={-1}>-- Sesuaikan / Pilih Nama Resmi Siswa --</option>
+                                  {masterStudents.map((s, idx) => (
+                                    <option key={idx} value={idx}>
+                                      {s.kelas !== '-' ? `[${s.kelas}] ` : ''}{s.nama_siswa} ({s.nomor_peserta})
+                                    </option>
+                                  ))}
+                                </select>
+                              </div>
+                            )}
 
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
                               <div>
