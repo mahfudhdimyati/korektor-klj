@@ -724,6 +724,7 @@ function jsonResponse_(obj) {
       const [confirmDeleteId, setConfirmDeleteId] = useState(null);
       const [confirmClearAll, setConfirmClearAll] = useState(false);
       const [duplicateWarning, setDuplicateWarning] = useState(null);
+      const [saveAllModal, setSaveAllModal] = useState(null);
 
       const [examConfig, setExamConfig] = useState(() => {
         try {
@@ -1845,6 +1846,94 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
         finalizeSaveToRecap(recordPayload, null, activeScanItem.id);
       };
 
+      const openSaveAllModal = () => {
+        const readyItems = scanQueue.filter((q) => q.status === 'ready' && q.data);
+        if (readyItems.length === 0) {
+          showToast('Belum ada lembar berstatus siap simpan di antrean.', 'error');
+          return;
+        }
+        setSaveAllModal({
+          readyCount: readyItems.length,
+          deletePhotos: true,
+        });
+      };
+
+      const executeSaveAllReadyToRecap = (shouldDeletePhotos) => {
+        const readyItems = scanQueue.filter((q) => q.status === 'ready' && q.data);
+        if (readyItems.length === 0) {
+          setSaveAllModal(null);
+          return;
+        }
+
+        const normStr = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const currentMapel = (examConfig.subjectName || 'UMUM').trim().toUpperCase();
+
+        let updatedRecords = [...studentRecords];
+        let addedCount = 0;
+        let overwrittenCount = 0;
+        const processedIds = new Set();
+
+        readyItems.forEach((item, index) => {
+          processedIds.add(item.id);
+          const stats = calculateScoreDetails(item.data.jawaban, item.data.essayScore);
+          const payload = {
+            id: `rec_${Date.now()}_${index}_${Math.random().toString(36).slice(2, 6)}`,
+            nama_siswa: (item.data.nama_siswa || '').trim() || 'Siswa Tanpa Nama',
+            nomor_peserta: (item.data.nomor_peserta || '').trim() || '-',
+            kelas: ((item.data.kelas || '').trim() || examConfig.classInfo || '-').toUpperCase(),
+            subjectName: currentMapel,
+            jawaban: item.data.jawaban,
+            correct: stats.correct,
+            wrong: stats.wrong,
+            empty: stats.empty,
+            pgScore: stats.pgScore,
+            essayScore: stats.essayScore,
+            finalScore: stats.finalScore,
+          };
+
+          const existingIdx = updatedRecords.findIndex((r) => {
+            const rMapel = normStr(r.subjectName || examConfig.subjectName || 'UMUM');
+            return (
+              normStr(r.nama_siswa) === normStr(payload.nama_siswa) &&
+              normStr(r.kelas) === normStr(payload.kelas) &&
+              rMapel === normStr(payload.subjectName)
+            );
+          });
+
+          if (existingIdx !== -1) {
+            updatedRecords[existingIdx] = { ...payload, id: updatedRecords[existingIdx].id };
+            overwrittenCount++;
+          } else {
+            updatedRecords = [payload, ...updatedRecords];
+            addedCount++;
+          }
+        });
+
+        setStudentRecords(updatedRecords);
+
+        if (shouldDeletePhotos) {
+          setScanQueue((prev) => {
+            const remaining = prev.filter((q) => !processedIds.has(q.id));
+            setSelectedScanId(remaining[0]?.id || null);
+            return remaining;
+          });
+          setZoomLevel(1);
+          setRotation(0);
+          setAnswerFilter('all');
+        }
+
+        setSaveAllModal(null);
+
+        const summaryParts = [];
+        if (addedCount > 0) summaryParts.push(`${addedCount} baru`);
+        if (overwrittenCount > 0) summaryParts.push(`${overwrittenCount} diperbarui`);
+        const photoNote = shouldDeletePhotos
+          ? ' & foto antrean dibersihkan dari memori.'
+          : ' (foto tetap dipertahankan di antrean).';
+
+        showToast(`Berhasil menyimpan ${readyItems.length} lembar (${summaryParts.join(', ')})${photoNote}`);
+      };
+
       const handleEditFromRecap = (record) => {
         const tempId = `edit_${record.id}`;
         const existing = scanQueue.find((q) => q.id === tempId);
@@ -2424,6 +2513,108 @@ const downloadCSV = () => {
             </div>
           )}
 
+          {saveAllModal && (
+            <div className="no-print fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl shadow-2xl border border-emerald-200 max-w-md w-full overflow-hidden">
+                <div className="bg-emerald-50 px-5 py-4 border-b border-emerald-200 flex items-center gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                    <LucideIcon name="layers" className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-emerald-950 text-sm sm:text-base">
+                      Simpan Semua ke Rekap ({saveAllModal.readyCount} Lembar)
+                    </h3>
+                    <p className="text-[11px] text-emerald-800">
+                      Seluruh lembar berstatus siap simpan akan langsung masuk ke Rekap.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-5 space-y-3 text-xs sm:text-sm text-slate-700">
+                  <p className="font-semibold text-slate-800">
+                    Pilih perlakuan terhadap foto di antrean setelah disimpan:
+                  </p>
+
+                  <label
+                    onClick={() => setSaveAllModal((prev) => ({ ...prev, deletePhotos: true }))}
+                    className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                      saveAllModal.deletePhotos
+                        ? 'bg-emerald-50/80 border-emerald-500 ring-1 ring-emerald-500/30'
+                        : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="deletePhotosOption"
+                      checked={saveAllModal.deletePhotos === true}
+                      onChange={() => setSaveAllModal((prev) => ({ ...prev, deletePhotos: true }))}
+                      className="mt-0.5 w-4 h-4 text-emerald-600"
+                    />
+                    <div>
+                      <div className="font-bold text-slate-900">
+                        Simpan &amp; Hapus Foto dari Antrean (Disarankan)
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        Mengosongkan antrean dan melegakan memori HP secara otomatis.
+                      </div>
+                    </div>
+                  </label>
+
+                  <label
+                    onClick={() => setSaveAllModal((prev) => ({ ...prev, deletePhotos: false }))}
+                    className={`flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-all ${
+                      saveAllModal.deletePhotos === false
+                        ? 'bg-amber-50/80 border-amber-500 ring-1 ring-amber-500/30'
+                        : 'bg-slate-50 border-slate-200 hover:bg-slate-100'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="deletePhotosOption"
+                      checked={saveAllModal.deletePhotos === false}
+                      onChange={() => setSaveAllModal((prev) => ({ ...prev, deletePhotos: false }))}
+                      className="mt-0.5 w-4 h-4 text-amber-600"
+                    />
+                    <div>
+                      <div className="font-bold text-slate-900">
+                        Simpan Saja (Pertahankan Foto di Antrean)
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-0.5">
+                        Nilai masuk ke rekap, namun foto tetap ada di antrean jika masih ingin dicek ulang.
+                      </div>
+                    </div>
+                  </label>
+
+                  <p className="text-[11px] text-slate-500 bg-slate-50 p-2.5 rounded-lg border border-slate-200">
+                    *Catatan: Jika ada nama siswa + kelas + mapel yang sama di rekap, data lamanya otomatis diperbarui.
+                  </p>
+                </div>
+
+                <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSaveAllModal(null)}
+                    className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => executeSaveAllReadyToRecap(saveAllModal.deletePhotos)}
+                    className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-xs inline-flex items-center justify-center gap-1.5"
+                  >
+                    <LucideIcon name="check-circle-2" className="w-4 h-4" />
+                    <span>
+                      {saveAllModal.deletePhotos
+                        ? `Simpan Semua & Hapus Foto (${saveAllModal.readyCount})`
+                        : `Simpan Semua Tanpa Hapus Foto (${saveAllModal.readyCount})`}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {showScriptModal && (
             <div className="no-print fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
               <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden">
@@ -2987,6 +3178,17 @@ const downloadCSV = () => {
                             </span>
                           )}
                         </div>
+
+                        {queueSummary.ready > 0 && (
+                          <button
+                            type="button"
+                            onClick={openSaveAllModal}
+                            className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs transition-all"
+                          >
+                            <LucideIcon name="save" className="w-3.5 h-3.5" />
+                            <span>Simpan Semua ke Rekap ({queueSummary.ready})</span>
+                          </button>
+                        )}
                       </div>
 
                       <div className="flex gap-2 overflow-x-auto pb-1">
