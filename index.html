@@ -722,6 +722,7 @@ function jsonResponse_(obj) {
 
       const [confirmDeleteId, setConfirmDeleteId] = useState(null);
       const [confirmClearAll, setConfirmClearAll] = useState(false);
+      const [duplicateWarning, setDuplicateWarning] = useState(null);
 
       const [examConfig, setExamConfig] = useState(() => {
         try {
@@ -1765,15 +1766,43 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
         );
       };
 
+      const finalizeSaveToRecap = (recordPayload, replaceExistingId = null, scanItemIdToRemove = null) => {
+        if (replaceExistingId) {
+          setStudentRecords((prev) =>
+            prev.map((r) => (r.id === replaceExistingId ? { ...recordPayload, id: replaceExistingId } : r))
+          );
+          if (editingRecordId === replaceExistingId) setEditingRecordId(null);
+          showToast(`Data lama ${recordPayload.nama_siswa} (${recordPayload.kelas} - ${recordPayload.subjectName}) ditimpa dengan hasil terbaru!`);
+        } else {
+          setStudentRecords((prev) => [recordPayload, ...prev]);
+          showToast(`Tersimpan! Foto ${recordPayload.nama_siswa} otomatis dibersihkan dari memori.`);
+        }
+
+        const targetRemoveId = scanItemIdToRemove || activeScanItem?.id;
+        if (targetRemoveId) {
+          setScanQueue((prev) => {
+            const remaining = prev.filter((q) => q.id !== targetRemoveId);
+            setSelectedScanId(remaining[0]?.id || null);
+            return remaining;
+          });
+        }
+        setDuplicateWarning(null);
+        setZoomLevel(1);
+        setRotation(0);
+        setAnswerFilter('all');
+      };
+
       const saveActiveScanToRecap = () => {
         if (!activeScanItem || !activeScanItem.data) return;
         const stats = calculateScoreDetails(activeScanItem.data.jawaban, activeScanItem.data.essayScore);
+        const currentMapel = (examConfig.subjectName || 'UMUM').trim().toUpperCase();
 
         const recordPayload = {
           id: editingRecordId || `rec_${Date.now()}`,
           nama_siswa: activeScanItem.data.nama_siswa.trim() || 'Siswa Tanpa Nama',
           nomor_peserta: activeScanItem.data.nomor_peserta.trim() || '-',
-          kelas: activeScanItem.data.kelas.trim() || examConfig.classInfo || '-',
+          kelas: (activeScanItem.data.kelas.trim() || examConfig.classInfo || '-').toUpperCase(),
+          subjectName: currentMapel,
           jawaban: activeScanItem.data.jawaban,
           correct: stats.correct,
           wrong: stats.wrong,
@@ -1784,23 +1813,30 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
         };
 
         if (editingRecordId) {
-          setStudentRecords((prev) => prev.map((r) => (r.id === editingRecordId ? recordPayload : r)));
-          setEditingRecordId(null);
-          showToast(`Nilai ${recordPayload.nama_siswa} diperbarui!`);
-        } else {
-          setStudentRecords((prev) => [recordPayload, ...prev]);
-          showToast(`Tersimpan! Foto ${recordPayload.nama_siswa} otomatis dibersihkan dari memori.`);
+          finalizeSaveToRecap(recordPayload, editingRecordId, activeScanItem.id);
+          return;
         }
 
-        const savedId = activeScanItem.id;
-        setScanQueue((prev) => {
-          const remaining = prev.filter((q) => q.id !== savedId);
-          setSelectedScanId(remaining[0]?.id || null);
-          return remaining;
+        const normStr = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        const existingDup = studentRecords.find((r) => {
+          const rMapel = normStr(r.subjectName || examConfig.subjectName || 'UMUM');
+          return (
+            normStr(r.nama_siswa) === normStr(recordPayload.nama_siswa) &&
+            normStr(r.kelas) === normStr(recordPayload.kelas) &&
+            rMapel === normStr(recordPayload.subjectName)
+          );
         });
-        setZoomLevel(1);
-        setRotation(0);
-        setAnswerFilter('all');
+
+        if (existingDup) {
+          setDuplicateWarning({
+            existingRecord: existingDup,
+            newPayload: recordPayload,
+            scanItemId: activeScanItem.id,
+          });
+          return;
+        }
+
+        finalizeSaveToRecap(recordPayload, null, activeScanItem.id);
       };
 
       const handleEditFromRecap = (record) => {
@@ -2282,6 +2318,74 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
                 className="w-4 h-4 shrink-0"
               />
               <span>{toast.message}</span>
+            </div>
+          )}
+
+          {duplicateWarning && (
+            <div className="no-print fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl shadow-2xl border border-amber-300 max-w-md w-full overflow-hidden">
+                <div className="bg-amber-50 px-5 py-4 border-b border-amber-200 flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <LucideIcon name="alert-triangle" className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-amber-950 text-sm sm:text-base">
+                      Data Siswa Sudah Ada di Rekap!
+                    </h3>
+                    <p className="text-[11px] text-amber-800">
+                      Kombinasi Nama + Kelas + Mapel terdeteksi sama.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-5 space-y-3 text-xs sm:text-sm text-slate-700">
+                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-1">
+                    <div><span className="text-slate-500">Nama Siswa:</span> <strong className="text-slate-900">{duplicateWarning.newPayload.nama_siswa}</strong></div>
+                    <div><span className="text-slate-500">Kelas:</span> <strong className="text-slate-900">{duplicateWarning.newPayload.kelas}</strong></div>
+                    <div><span className="text-slate-500">Mata Pelajaran:</span> <strong className="text-emerald-700">{duplicateWarning.newPayload.subjectName}</strong></div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5 text-center">
+                    <div className="p-2.5 rounded-xl bg-slate-100 border border-slate-200">
+                      <div className="text-[11px] text-slate-500 font-semibold">Nilai Lama di Rekap</div>
+                      <div className="text-lg font-black text-slate-700 mt-0.5">{duplicateWarning.existingRecord.finalScore}</div>
+                      <div className="text-[10px] text-slate-500">Benar: {duplicateWarning.existingRecord.correct}</div>
+                    </div>
+                    <div className="p-2.5 rounded-xl bg-emerald-50 border border-emerald-200">
+                      <div className="text-[11px] text-emerald-700 font-semibold">Nilai Baru (Scan Ini)</div>
+                      <div className="text-lg font-black text-emerald-700 mt-0.5">{duplicateWarning.newPayload.finalScore}</div>
+                      <div className="text-[10px] text-emerald-700">Benar: {duplicateWarning.newPayload.correct}</div>
+                    </div>
+                  </div>
+
+                  <p className="text-xs text-slate-500">
+                    Pilih <strong>Timpa Nilai Lama</strong> jika ingin mengganti dengan hasil scan terbaru, atau <strong>Batal</strong> jika lembar ini tidak sengaja terpindai dua kali.
+                  </p>
+                </div>
+
+                <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDuplicateWarning(null)}
+                    className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold"
+                  >
+                    Batal (Jangan Simpan)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      finalizeSaveToRecap(
+                        duplicateWarning.newPayload,
+                        duplicateWarning.existingRecord.id,
+                        duplicateWarning.scanItemId
+                      )
+                    }
+                    className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs"
+                  >
+                    Timpa Nilai Lama
+                  </button>
+                </div>
+              </div>
             </div>
           )}
 
