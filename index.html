@@ -2233,8 +2233,8 @@ const pullRecapFromGoogleSheet = async () => {
           const sep = url.includes('?') ? '&' : '?';
           const params = new URLSearchParams({
             action: 'get_recap',
-            kelas: (examConfig.classInfo || '').trim().toUpperCase(),
-            mapel: (examConfig.subjectName || '').trim().toUpperCase(),
+            kelas: '',
+            mapel: '',
           });
 
           const res = await fetch(`${url}${sep}${params.toString()}`);
@@ -2247,7 +2247,7 @@ const pullRecapFromGoogleSheet = async () => {
           const fetchedRecords = Array.isArray(result.records) ? result.records : [];
           if (fetchedRecords.length === 0) {
             showToast(
-              `Tidak ditemukan data di MASTER_DATA untuk Kelas ${examConfig.classInfo} - Mapel ${examConfig.subjectName}.`,
+              'Belum ada data rekap di MASTER_DATA Google Sheet.',
               'info'
             );
             setIsPullingRecap(false);
@@ -2288,7 +2288,7 @@ const pullRecapFromGoogleSheet = async () => {
           });
 
           showToast(
-            `Berhasil menarik ${fetchedRecords.length} data rekap (${examConfig.classInfo} - ${examConfig.subjectName}) ke HP!`
+            `(`Berhasil menarik ${fetchedRecords.length} data rekap (semua kelas & mapel) ke HP!`);
           );
         } catch (err) {
           showToast(
