@@ -95,6 +95,86 @@
     // URL PEMANTAU PENGGUNA (GERBANG LAPISAN 2 -> TAB DAFTAR_PENGGUNA)
     // Tempelkan URL Web App Apps Script milik Pengembang di dalam tanda kutip:
     // =========================================================================
+    // =========================================================================
+    // PENYIMPANAN ANTREAN PERMANEN (INDEXEDDB + LOCALSTORAGE FALLBACK)
+    // =========================================================================
+    const QUEUE_DB_NAME = 'KLJ_ScanQueue_DB';
+    const QUEUE_STORE_NAME = 'scan_queue_store';
+    const QUEUE_RECORD_KEY = 'active_scan_queue_v1';
+
+    function openQueueDB() {
+      return new Promise((resolve, reject) => {
+        if (typeof window === 'undefined' || !window.indexedDB) {
+          reject(new Error('IndexedDB tidak tersedia'));
+          return;
+        }
+        const request = window.indexedDB.open(QUEUE_DB_NAME, 1);
+        request.onupgradeneeded = (event) => {
+          const db = event.target.result;
+          if (!db.objectStoreNames.contains(QUEUE_STORE_NAME)) {
+            db.createObjectStore(QUEUE_STORE_NAME);
+          }
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    }
+
+    async function loadPersistentScanQueue() {
+      try {
+        const db = await openQueueDB();
+        const items = await new Promise((resolve, reject) => {
+          const tx = db.transaction(QUEUE_STORE_NAME, 'readonly');
+          const store = tx.objectStore(QUEUE_STORE_NAME);
+          const req = store.get(QUEUE_RECORD_KEY);
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+        if (Array.isArray(items) && items.length > 0) {
+          return items;
+        }
+      } catch (e) {
+        console.warn('Fallback membaca antrean dari localStorage:', e);
+      }
+      try {
+        const raw = localStorage.getItem('ljk_scan_queue_backup_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) return parsed;
+        }
+      } catch {}
+      return [];
+    }
+
+    async function savePersistentScanQueue(queueArray) {
+      try {
+        const db = await openQueueDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(QUEUE_STORE_NAME, 'readwrite');
+          const store = tx.objectStore(QUEUE_STORE_NAME);
+          const req = store.put(queueArray, QUEUE_RECORD_KEY);
+          req.onsuccess = () => resolve();
+          req.onerror = () => reject(req.error);
+        });
+        db.close();
+      } catch (e) {
+        console.warn('Gagal simpan ke IndexedDB:', e);
+      }
+
+      try {
+        if (!queueArray || queueArray.length === 0) {
+          localStorage.removeItem('ljk_scan_queue_backup_v1');
+        } else {
+          const slimBackup = queueArray.map((item) => ({
+            ...item,
+            imageUrl: item.status === 'ready' ? null : item.imageUrl,
+          }));
+          localStorage.setItem('ljk_scan_queue_backup_v1', JSON.stringify(slimBackup));
+        }
+      } catch {}
+    }
+
     const DEVELOPER_MONITOR_WEBHOOK_URL = 'https://script.google.com/macros/s/AKfycbym-gwr_vXBH3-fKME6r774Q6rl4FOLAEr_W18tEGxJjo8NT4HRfLJu1ocMaBZr7bmi-g/exec';
 
     const LucideIcon = ({ name, className = "w-4 h-4" }) => {
@@ -885,39 +965,34 @@ function jsonResponse_(obj) {
         } catch {}
       }, [savedClassMapels]);
 
-      const [scanQueue, setScanQueue] = useState(() => {
-        try {
-          const saved = sessionStorage.getItem('ljk_scan_queue_v1');
-          if (saved) {
-            const parsed = JSON.parse(saved);
-            if (Array.isArray(parsed)) {
-              return parsed.map((item) =>
-                item.status === 'processing' ? { ...item, status: 'queued' } : item
-              );
-            }
-          }
-        } catch (e) {
-          console.error(e);
-        }
-        return [];
-      });
+      const [scanQueue, setScanQueue] = useState([]);
+      const [isQueueHydrated, setIsQueueHydrated] = useState(false);
 
       const [selectedScanId, setSelectedScanId] = useState(null);
       const processingLockRef = useRef(false);
 
       useEffect(() => {
-        try {
-          sessionStorage.setItem('ljk_scan_queue_v1', JSON.stringify(scanQueue));
-        } catch (e) {
-          try {
-            const slimQueue = scanQueue.map((item) => ({
-              ...item,
-              imageUrl: item.status === 'ready' ? null : item.imageUrl,
-            }));
-            sessionStorage.setItem('ljk_scan_queue_v1', JSON.stringify(slimQueue));
-          } catch {}
-        }
-      }, [scanQueue]);
+        let isMounted = true;
+        loadPersistentScanQueue().then((restored) => {
+          if (!isMounted) return;
+          if (Array.isArray(restored) && restored.length > 0) {
+            const normalized = restored.map((item) =>
+              item.status === 'processing' ? { ...item, status: 'queued' } : item
+            );
+            setScanQueue(normalized);
+            setSelectedScanId(normalized[0]?.id || null);
+          }
+          setIsQueueHydrated(true);
+        });
+        return () => {
+          isMounted = false;
+        };
+      }, []);
+
+      useEffect(() => {
+        if (!isQueueHydrated) return;
+        savePersistentScanQueue(scanQueue);
+      }, [scanQueue, isQueueHydrated]);
 
       const [zoomLevel, setZoomLevel] = useState(1);
       const [rotation, setRotation] = useState(0);
