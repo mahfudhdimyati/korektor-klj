@@ -224,7 +224,7 @@
 
     const SAMPLE_KEY_STRING = 'BACABABBAADBCABACDBCDABACDBACABACDBCDABACDBAC';
 
-    // Kode Google Apps Script 3 Tab Dinamis (MASTER_DATA, DASHBOARD_ANALISIS, DAFTAR_PENGGUNA)
+    // Kode Google Apps Script 4 Tab Dinamis (MASTER_DATA, DASHBOARD_ANALISIS, DAFTAR_PENGGUNA, LOG_PEMINDAIAN)
     const APPS_SCRIPT_SNIPPET = `function doGet(e) {
   try {
     var action = (e && e.parameter && e.parameter.action) ? e.parameter.action : 'get_students';
@@ -302,6 +302,17 @@ function doPost(e) {
       }
 
       return jsonResponse_({ status: 'success', action: 'register_user' });
+    }
+
+    // =========================================================================
+    // 1B. LOG AKTIVITAS PEMINDAIAN (HANYA NAMA GURU & MADRASAH)
+    // =========================================================================
+    if (action === 'scan_activity') {
+      var logSheet = getOrCreateScanLogSheet_(ss);
+      var namaGuruScan = (payload.teacherName || '-').toString().trim();
+      var madrasahScan = (payload.schoolName || '-').toString().trim();
+      logSheet.appendRow([timestamp, namaGuruScan, madrasahScan]);
+      return jsonResponse_({ status: 'success', action: 'scan_activity' });
     }
 
     // Pastikan Tab Utama Selalu Siap
@@ -405,6 +416,18 @@ function getOrCreateUserSheet_(ss) {
     sheet.getRange('A1:E1').setFontWeight('bold').setBackground('#065f46').setFontColor('#ffffff');
     sheet.setFrozenRows(1);
     sheet.autoResizeColumns(1, 5);
+  }
+  return sheet;
+}
+
+function getOrCreateScanLogSheet_(ss) {
+  var sheet = ss.getSheetByName('LOG_PEMINDAIAN');
+  if (!sheet) {
+    sheet = ss.insertSheet('LOG_PEMINDAIAN');
+    sheet.appendRow(['Waktu Pindai', 'Nama Guru', 'Asal Madrasah / Sekolah']);
+    sheet.getRange('A1:C1').setFontWeight('bold').setBackground('#047857').setFontColor('#ffffff');
+    sheet.setFrozenRows(1);
+    sheet.autoResizeColumns(1, 3);
   }
   return sheet;
 }
@@ -800,14 +823,12 @@ function jsonResponse_(obj) {
           const cleanName = normalizeTextForMatch(rawName);
           const cleanClass = normalizeTextForMatch(rawClass);
 
-          // 1. Cek kecocokan Nomor Peserta persis atau hampir persis (minimal 3 karakter angka/kode)
           if (cleanNum.length >= 2 && cleanNum !== '-') {
             const exactNum = masterStudents.find(
               (s) => normalizeTextForMatch(s.nomor_peserta) === cleanNum
             );
             if (exactNum) return { student: exactNum, matchType: 'Nomor Peserta Persis' };
 
-            // Cek jika awalan nomor peserta (misal "081" di "081/PSAS/...") cocok
             const prefixRaw = String(rawNumber || '').split('/')[0].replace(/[^a-zA-Z0-9]/g, '').toLowerCase();
             if (prefixRaw.length >= 2) {
               const numMatches = masterStudents.filter((s) => {
@@ -818,7 +839,6 @@ function jsonResponse_(obj) {
                 return { student: numMatches[0], matchType: 'Nomor Peserta' };
               }
               if (numMatches.length > 1 && cleanName.length >= 3) {
-                // Pilih yang namanya paling mirip di antara nomor yang sama
                 let bestSub = null;
                 let bestSubScore = 0;
                 numMatches.forEach((s) => {
@@ -835,7 +855,6 @@ function jsonResponse_(obj) {
             }
           }
 
-          // 2. Pencocokan kemiripan Nama Siswa (Fuzzy Matching)
           if (cleanName.length >= 3) {
             let bestStudent = null;
             let bestScore = 0;
@@ -847,12 +866,10 @@ function jsonResponse_(obj) {
               const dist = levenshteinDistance(cleanName, sName);
               let sim = 1 - dist / maxLen;
 
-              // Bonus kecil jika kelas cocok
               const sClass = normalizeTextForMatch(s.kelas);
               if (cleanClass && sClass && (sClass === cleanClass || sClass.includes(cleanClass) || cleanClass.includes(sClass))) {
                 sim += 0.08;
               }
-              // Bonus jika salah satu mengandung kata depan/belakang yang sama
               if (sName.includes(cleanName) || cleanName.includes(sName)) {
                 sim += 0.12;
               }
@@ -1033,6 +1050,29 @@ function jsonResponse_(obj) {
         [sheetWebhookUrl]
       );
 
+      // Telemetry aktivitas pemindaian: hanya mengirim Nama Guru dan Madrasah sesuai isian lapisan 2
+      const logScanActivitySilently = useCallback(() => {
+        const cleanName = String(userProfile?.teacherName || '').trim();
+        const cleanSchool = String(userProfile?.schoolName || '').trim();
+        if (!cleanName || !cleanSchool) return;
+
+        const targetMonitorUrl = (DEVELOPER_MONITOR_WEBHOOK_URL || '').trim();
+        if (!targetMonitorUrl) return;
+
+        try {
+          fetch(targetMonitorUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'scan_activity',
+              teacherName: cleanName,
+              schoolName: cleanSchool,
+            }),
+          }).catch(() => {});
+        } catch {}
+      }, [userProfile]);
+
       const hasLoggedSessionRef = useRef(false);
       useEffect(() => {
         if (hasLoggedSessionRef.current) return;
@@ -1183,6 +1223,20 @@ function jsonResponse_(obj) {
         try {
           sessionStorage.removeItem('ljk_pin_unlocked');
         } catch {}
+      };
+
+      const handleLogoutFull = () => {
+        setIsPinPassed(false);
+        setIsProfilePassed(false);
+        setPinInput('');
+        setGateTeacherName('');
+        setGateSchoolName('');
+        hasLoggedSessionRef.current = false;
+        try {
+          sessionStorage.removeItem('ljk_pin_unlocked');
+          localStorage.removeItem('ljk_user_profile_v1');
+        } catch {}
+        showToast('Anda telah keluar dari aplikasi.', 'info');
       };
 
       const handleSaveProfileEdit = async () => {
@@ -1361,7 +1415,10 @@ ATURAN PEMBACAAN KETAT:
    - Jika satu huruf ditandai jelas, isi j dengan huruf kapital tersebut dan r = 0.
    - Jika ada tanda coretan/ganti jawaban lalu menandai huruf lain, pilih huruf yang bersih dan isi r = 1.
    - Jika goresan berada tepat di garis batas antara dua huruf sehingga meragukan, pilih huruf terdekat dan isi r = 1.
-   - Jika kosong tidak dijawab, isi j = "" dan r = 1.${masterStudents.length > 0 ? `\n4. REFERENSI MASTER SISWA (WAJIB PILIH PERSIS DARI DAFTAR INI): Cocokkan hasil bacaan tulisan tangan Nama Siswa (n), Nomor Peserta (p), dan Kelas (k) dengan daftar resmi berikut. Jika menemukan siswa yang cocok, WAJIB keluarkan nilai n, p, dan k PERSIS SAMA seperti tertulis di daftar resmi ini (jangan mengarang ejaan baru):\n${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa} | ${s.kelas}`).join('\n')}` : ''}`;
+   - Jika kosong tidak dijawab, isi j = "" dan r = 1.${masterStudents.length > 0 ? `
+4. REFERENSI MASTER SISWA (WAJIB PILIH PERSIS DARI DAFTAR INI): Cocokkan hasil bacaan tulisan tangan Nama Siswa (n), Nomor Peserta (p), dan Kelas (k) dengan daftar resmi berikut. Jika menemukan siswa yang cocok, WAJIB keluarkan nilai n, p, dan k PERSIS SAMA seperti tertulis di daftar resmi ini (jangan mengarang ejaan baru):
+${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa} | ${s.kelas}`).join('
+')}` : ''}`;
 
           let preferred = 'gemini-3.8-flash';
           try { preferred = localStorage.getItem('ljk_preferred_gemini_model') || 'gemini-3.8-flash'; } catch {}
@@ -1492,6 +1549,7 @@ ATURAN PEMBACAAN KETAT:
 
         analyzeSheetWithGemini(targetBase64, targetMime)
           .then((extracted) => {
+            logScanActivitySilently();
             setScanQueue((prev) =>
               prev.map((q) =>
                 q.id === targetId
@@ -1512,7 +1570,7 @@ ATURAN PEMBACAAN KETAT:
           .finally(() => {
             processingLockRef.current = false;
           });
-      }, [scanQueue, analyzeSheetWithGemini]);
+      }, [scanQueue, analyzeSheetWithGemini, logScanActivitySilently]);
 
       const handleFilesUpload = async (fileList) => {
         const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
@@ -1955,7 +2013,7 @@ ATURAN PEMBACAAN KETAT:
           String(r.finalScore).replace('.', ','),
         ]);
 
-        const csvContent = '\uFEFF' + [headers.join(';'), ...rows.map((e) => e.join(';'))].join('\n');
+        const csvContent = '﻿' + [headers.join(';'), ...rows.map((e) => e.join(';'))].join('\n');
         const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
@@ -2065,7 +2123,7 @@ ATURAN PEMBACAAN KETAT:
             <div className="bg-white rounded-3xl shadow-2xl border border-emerald-200/40 max-w-sm w-full p-6 sm:p-7 text-center">
               <PinDeveloperAvatar />
               <div className="inline-block bg-emerald-100 text-emerald-800 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider mb-1">
-                Lapisan 1 dari 2 • Verifikasi PIN
+                Verifikasi PIN
               </div>
               <h1 className="text-lg sm:text-xl font-black text-slate-800">
                 Korektor Lembar Jawaban (KLJ)
@@ -2235,7 +2293,7 @@ ATURAN PEMBACAAN KETAT:
                   <div className="flex items-center gap-2">
                     <LucideIcon name="code" className="w-5 h-5 text-emerald-600" />
                     <h3 className="font-bold text-slate-800 text-sm sm:text-base">
-                      Hubungkan ke Google Sheets (3 Tab Dinamis)
+                      Hubungkan ke Google Sheets (4 Tab Dinamis)
                     </h3>
                   </div>
                   <button
@@ -2252,7 +2310,7 @@ ATURAN PEMBACAAN KETAT:
                       Buka <strong>Google Sheets</strong> baru Anda, lalu klik menu{' '}
                       <strong>Ekstensi &rarr; Apps Script</strong>.
                     </li>
-                    <li>Hapus kode bawaan, lalu tempel (paste) kode 3 Tab Dinamis di bawah ini:</li>
+                    <li>Hapus kode bawaan, lalu tempel (paste) kode 4 Tab Dinamis di bawah ini:</li>
                   </ol>
 
                   <div className="relative bg-slate-900 text-emerald-300 rounded-xl p-3.5 font-mono text-[11px] overflow-x-auto max-h-56">
@@ -2337,14 +2395,25 @@ ATURAN PEMBACAAN KETAT:
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleLockNow}
-                  title="Kunci Layar Aplikasi"
-                  className="md:hidden p-2.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-950/60 border border-white/15 text-emerald-100 shrink-0"
-                >
-                  <LucideIcon name="lock" className="w-4 h-4" />
-                </button>
+                <div className="md:hidden flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={handleLockNow}
+                    title="Kunci Layar Aplikasi"
+                    className="p-2.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-950/60 border border-white/15 text-emerald-100"
+                  >
+                    <LucideIcon name="lock" className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleLogoutFull}
+                    title="Keluar & Ganti Pengguna"
+                    className="inline-flex items-center gap-1 px-2.5 py-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 border border-white/20 text-white text-xs font-bold"
+                  >
+                    <LucideIcon name="log-out" className="w-3.5 h-3.5" />
+                    <span>Keluar</span>
+                  </button>
+                </div>
               </div>
 
               <div className="hidden md:flex items-center gap-2">
@@ -2382,6 +2451,16 @@ ATURAN PEMBACAAN KETAT:
                   className="p-2.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-950/60 border border-white/15 text-emerald-100"
                 >
                   <LucideIcon name="lock" className="w-4 h-4" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleLogoutFull}
+                  title="Keluar & Ganti Pengguna"
+                  className="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 border border-white/20 text-white text-xs font-bold"
+                >
+                  <LucideIcon name="log-out" className="w-4 h-4" />
+                  <span>Keluar</span>
                 </button>
               </div>
             </div>
@@ -2561,7 +2640,7 @@ ATURAN PEMBACAAN KETAT:
                           max={100}
                           value={examConfig.pgMaxScore}
                           onChange={(e) => setExamConfig((prev) => ({ ...prev, pgMaxScore: Number(e.target.value) || 0 }))}
-                          className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
                         <button
                           type="button"
@@ -2605,8 +2684,6 @@ ATURAN PEMBACAAN KETAT:
                       )}
                     </div>
                   </div>
-
-
                 </div>
 
                 <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-6">
@@ -3300,7 +3377,7 @@ ATURAN PEMBACAAN KETAT:
                     <div className="flex items-center gap-2">
                       <LucideIcon name="database" className="w-5 h-5 text-emerald-700" />
                       <h3 className="text-sm sm:text-base font-bold text-emerald-950">
-                        Kirim ke Google Sheets (3 Tab Dinamis)
+                        Kirim ke Google Sheets (4 Tab Dinamis)
                       </h3>
                     </div>
                     <p className="text-xs text-emerald-800/90">
@@ -3745,6 +3822,14 @@ ATURAN PEMBACAAN KETAT:
                         className="w-full py-2.5 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all"
                       >
                         Simpan Perubahan Nama &amp; Madrasah
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleLogoutFull}
+                        className="mt-2 w-full py-2.5 px-3 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all flex items-center justify-center gap-1.5"
+                      >
+                        <LucideIcon name="log-out" className="w-3.5 h-3.5" />
+                        <span>Keluar Aplikasi / Ganti Guru</span>
                       </button>
                     </div>
 
