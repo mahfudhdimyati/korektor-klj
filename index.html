@@ -2501,51 +2501,56 @@ const downloadCSV = () => {
             </div>
           )}
 
-          <header className="no-print bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-700 text-white shadow-md sticky top-0 z-30">
-            <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2">
-              <div className="flex items-start justify-between gap-2 w-full md:w-auto md:flex-1 md:min-w-0">
-                <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                  <div className="bg-white/15 backdrop-blur-xs p-2 rounded-xl border border-white/20 mt-0.5 shrink-0">
-                    <LucideIcon name="scan-line" className="w-5 h-5 sm:w-6 sm:h-6 text-emerald-100" />
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <h1 className="text-base sm:text-xl font-bold tracking-tight leading-tight">
-                        Korektor Lembar Jawaban (KLJ)
-                      </h1>
-                      <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] bg-emerald-950/50 text-emerald-200 px-2 py-0.5 rounded-full border border-emerald-400/30 font-semibold shrink-0 whitespace-nowrap">
-                        <LucideIcon name="hard-drive" className="w-3 h-3" />
-                        {storageUsageKB} KB
-                      </span>
+<header className="no-print bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-700 text-white shadow-md sticky top-0 z-30">
+            <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
+              <div className="w-full md:flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="bg-white/15 backdrop-blur-xs p-1.5 sm:p-2 rounded-xl border border-white/20 shrink-0">
+                      <LucideIcon name="scan-line" className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-100" />
                     </div>
-                    <p className="text-[11px] sm:text-xs text-emerald-100/95 leading-snug mt-0.5">
-                      {examConfig.classInfo} • <strong>{examConfig.subjectName}</strong> ({examConfig.totalQuestions} Soal • Opsi {activeOptions[0]}–{activeOptions[activeOptions.length - 1]})
-                    </p>
-                    <div className="mt-1 pt-1 border-t border-white/15 text-[11px] sm:text-xs text-emerald-50 leading-snug flex flex-wrap gap-x-3 gap-y-0.5">
-                      <span>Pengguna: <strong className="text-white">{userProfile.teacherName}</strong> ({userProfile.schoolName})</span>
-                      <span className="text-emerald-200/80">Pengembang: Mahfudh, S.Pd.I. - 0856 4010 4020</span>
+                    <h1 className="text-sm sm:text-xl font-bold tracking-tight truncate">
+                      Korektor Lembar Jawaban (KLJ)
+                    </h1>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] bg-emerald-950/50 text-emerald-200 px-2 py-0.5 rounded-full border border-emerald-400/30 font-semibold whitespace-nowrap">
+                      <LucideIcon name="hard-drive" className="w-3 h-3" />
+                      {storageUsageKB} KB
+                    </span>
+                    <div className="md:hidden flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={handleLockNow}
+                        title="Kunci Layar Aplikasi"
+                        className="p-1.5 rounded-lg bg-emerald-950/40 hover:bg-emerald-950/60 border border-white/15 text-emerald-100"
+                      >
+                        <LucideIcon name="lock" className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleLogoutFull}
+                        title="Keluar & Ganti Pengguna"
+                        className="inline-flex items-center gap-1 px-2 py-1.5 rounded-lg bg-rose-600/90 hover:bg-rose-600 border border-white/20 text-white text-[11px] font-bold"
+                      >
+                        <LucideIcon name="log-out" className="w-3 h-3" />
+                        <span>Keluar</span>
+                      </button>
                     </div>
                   </div>
                 </div>
 
-                <div className="md:hidden flex items-center gap-1.5 shrink-0">
-                  <button
-                    type="button"
-                    onClick={handleLockNow}
-                    title="Kunci Layar Aplikasi"
-                    className="p-2.5 rounded-xl bg-emerald-950/40 hover:bg-emerald-950/60 border border-white/15 text-emerald-100 shrink-0"
-                  >
-                    <LucideIcon name="lock" className="w-4 h-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleLogoutFull}
-                    title="Keluar & Ganti Pengguna"
-                    className="inline-flex items-center gap-1 px-2.5 py-2.5 rounded-xl bg-rose-600/90 hover:bg-rose-600 border border-white/20 text-white text-xs font-bold shrink-0 whitespace-nowrap"
-                  >
-                    <LucideIcon name="log-out" className="w-3.5 h-3.5" />
-                    <span>Keluar</span>
-                  </button>
+                <div className="mt-1.5 pt-1.5 border-t border-white/15 space-y-0.5 text-[11px] sm:text-xs text-emerald-50">
+                  <div className="truncate">
+                    Kelas: <strong>{examConfig.classInfo}</strong> • Mapel: <strong>{examConfig.subjectName}</strong> ({examConfig.totalQuestions} Soal • Opsi {activeOptions[0]}–{activeOptions[activeOptions.length - 1]})
+                  </div>
+                  <div className="truncate">
+                    Pengguna: <strong className="text-white">{userProfile.teacherName}</strong> ({userProfile.schoolName})
+                  </div>
+                  <div className="truncate text-emerald-200/90">
+                    Pengembang: Mahfudh, S.Pd.I. - 0856 4010 4020
+                  </div>
                 </div>
               </div>
 
@@ -2959,17 +2964,8 @@ const downloadCSV = () => {
                         <div className="text-[10px] text-slate-500 font-normal">Diproses berurutan 1 per 1</div>
                       </div>
                     </button>
-
-                    <button
-                      type="button"
-                      onClick={loadDemoSheet}
-                      className="sm:col-span-2 flex items-center justify-center gap-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold px-3 py-3 rounded-2xl border border-amber-200 text-xs"
-                    >
-                      <LucideIcon name="eye" className="w-4 h-4 shrink-0" />
-                      <span>Coba Demo</span>
-                    </button>
+                    
                   </div>
-
                   {scanQueue.length > 0 && (
                     <div className="mt-4 pt-3.5 border-t border-slate-100">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
