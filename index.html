@@ -940,14 +940,7 @@ function jsonResponse_(obj) {
 const [queueSizeLabel, setQueueSizeLabel] = useState('0 KB');
         const calculateStorageKB = useCallback(() => {}, []);
 
-        useEffect(() => {
-          let totalBytes = 0;
-          (scanQueue || []).forEach((item) => {
-            if (item.imageUrl) {
-              totalBytes += new Blob([item.imageUrl]).size;
-            } else if (item.base64) {
-              totalBytes += new Blob([item.base64]).size;
-            }
+        
           });
 
           const kb = totalBytes / 1024;
@@ -994,7 +987,14 @@ const [queueSizeLabel, setQueueSizeLabel] = useState('0 KB');
 
       const [scanQueue, setScanQueue] = useState([]);
       const [isQueueHydrated, setIsQueueHydrated] = useState(false);
-
+useEffect(() => {
+          let totalBytes = 0;
+          (scanQueue || []).forEach((item) => {
+            if (item.imageUrl) {
+              totalBytes += new Blob([item.imageUrl]).size;
+            } else if (item.base64) {
+              totalBytes += new Blob([item.base64]).size;
+            }
       const [selectedScanId, setSelectedScanId] = useState(null);
       const processingLockRef = useRef(false);
 
