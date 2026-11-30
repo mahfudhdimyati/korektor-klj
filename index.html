@@ -850,7 +850,6 @@ function jsonResponse_(obj) {
                   if (sim > bestSubScore) {
                     bestSubScore = sim;
                     bestSub = s;
-                  }
                 });
                 if (bestSub) return { student: bestSub, matchType: 'No. Peserta & Nama' };
               }
