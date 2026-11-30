@@ -11,6 +11,7 @@
 
   <link id="app-favicon" rel="icon" type="image/png" href="./icon_aplikasi.png" />
   <link id="app-touch-icon" rel="apple-touch-icon" href="./icon_aplikasi.png" />
+  <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
 
   <script>
     (function setupAppIconManifest() {
@@ -2023,43 +2024,72 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
         }
       };
 
-      const downloadCSV = () => {
+const downloadCSV = () => {
         if (studentRecords.length === 0) {
           showToast('Belum ada data nilai siswa untuk diunduh.', 'error');
           return;
         }
 
-        const headers = [
-          'No', 'Nama Siswa', 'Nomor Peserta', 'Kelas', 'Benar', 'Salah', 'Kosong', 'Skor PG',
-          ...(examConfig.useEssay ? ['Skor Uraian'] : []),
-          'Nilai Akhir',
+        if (typeof XLSX === 'undefined') {
+          showToast('Library Excel sedang dimuat, periksa koneksi internet lalu coba lagi.', 'error');
+          return;
+        }
+
+        const kkmVal = Number(examConfig.kkm) || 75;
+
+        const excelData = studentRecords.map((r, idx) => {
+          const row = {
+            'No': idx + 1,
+            'Nama Siswa': r.nama_siswa,
+            'Nomor Peserta': r.nomor_peserta,
+            'Kelas': r.kelas,
+            'Mata Pelajaran': r.subjectName || examConfig.subjectName,
+            'Benar': Number(r.correct) || 0,
+            'Salah': Number(r.wrong) || 0,
+            'Kosong': Number(r.empty) || 0,
+            'Skor PG': Number(r.pgScore) || 0,
+          };
+
+          if (examConfig.useEssay) {
+            row['Skor Uraian'] = Number(r.essayScore) || 0;
+          }
+
+          row['Nilai Akhir'] = Number(r.finalScore) || 0;
+          row['KKM'] = kkmVal;
+          row['Status'] = (Number(r.finalScore) || 0) >= kkmVal ? 'TUNTAS' : 'REMEDIAL';
+
+          return row;
+        });
+
+        const worksheet = XLSX.utils.json_to_sheet(excelData);
+
+        // Atur lebar kolom otomatis agar rapi saat dibuka di Excel HP/Laptop
+        worksheet['!cols'] = [
+          { wch: 5 },  // No
+          { wch: 28 }, // Nama Siswa
+          { wch: 22 }, // Nomor Peserta
+          { wch: 10 }, // Kelas
+          { wch: 18 }, // Mata Pelajaran
+          { wch: 8 },  // Benar
+          { wch: 8 },  // Salah
+          { wch: 8 },  // Kosong
+          { wch: 10 }, // Skor PG
+          ...(examConfig.useEssay ? [{ wch: 12 }] : []),
+          { wch: 12 }, // Nilai Akhir
+          { wch: 8 },  // KKM
+          { wch: 12 }, // Status
         ];
 
-        const rows = studentRecords.map((r, idx) => [
-          idx + 1,
-          `"${r.nama_siswa.replace(/"/g, '""')}"`,
-          `"${r.nomor_peserta.replace(/"/g, '""')}"`,
-          `"${r.kelas.replace(/"/g, '""')}"`,
-          r.correct,
-          r.wrong,
-          r.empty,
-          String(r.pgScore).replace('.', ','),
-          ...(examConfig.useEssay ? [String(r.essayScore).replace('.', ',')] : []),
-          String(r.finalScore).replace('.', ','),
-        ]);
+        const workbook = XLSX.utils.book_new();
+        const sheetName = `${examConfig.classInfo}_${examConfig.subjectName}`
+          .replace(/[\\/?*[\]:]/g, '')
+          .slice(0, 31) || 'Rekap_Nilai';
 
-        const csvContent = '﻿' + [headers.join(';'), ...rows.map((e) => e.join(';'))].join('\n');
-        const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
+        XLSX.utils.book_append_sheet(workbook, worksheet, sheetName);
+
         const safeName = `${examConfig.classInfo}_${examConfig.subjectName}`.replace(/[^a-zA-Z0-9_-]/g, '_');
-        link.href = url;
-        link.setAttribute('download', `Rekap_Nilai_${safeName}.csv`);
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-        URL.revokeObjectURL(url);
-        showToast('File Excel (CSV) berhasil diunduh!');
+        XLSX.writeFile(workbook, `Rekap_Nilai_${safeName}.xlsx`);
+        showToast('File Excel (.xlsx) berhasil diunduh!');
       };
 
       const copyTableToClipboard = () => {
@@ -3432,7 +3462,7 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
                       className="inline-flex items-center justify-center gap-1.5 px-4 py-3 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm"
                     >
                       <LucideIcon name="file-spreadsheet" className="w-4 h-4 shrink-0" />
-                      <span>Unduh Excel (CSV)</span>
+                      <span>Unduh Excel</span>
                     </button>
                     <button
                       type="button"
