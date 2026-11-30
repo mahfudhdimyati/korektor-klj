@@ -661,9 +661,9 @@ function jsonResponse_(obj) {
       const [appPin, setAppPin] = useState(() => {
         try {
           const saved = localStorage.getItem('ljk_app_pin');
-          return saved !== null ? saved : '150686';
+          return saved !== null ? saved : '000000';
         } catch {
-          return '150686';
+          return '000000';
         }
       });
 
@@ -2203,7 +2203,7 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
               <form onSubmit={handleVerifyPin} className="mt-5 space-y-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 mb-1.5">
-                    Masukkan PIN Pengaman (4–6 Digit)
+                    Masukkan PIN Awal 000000 (Ubah PIN Pribadi di Menu Pengaturan)
                   </label>
                   <input
                     type="password"
