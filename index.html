@@ -937,20 +937,26 @@ function jsonResponse_(obj) {
         return [];
       });
 
-      const [storageUsageKB, setStorageUsageKB] = useState(0);
+const [queueSizeLabel, setQueueSizeLabel] = useState('0 KB');
+        const calculateStorageKB = useCallback(() => {}, []);
 
-      const calculateStorageKB = useCallback(() => {
-        try {
-          const c = localStorage.getItem('ljk_github_config_v1') || '';
-          const r = localStorage.getItem('ljk_github_records_v1') || '';
-          const k = localStorage.getItem('ljk_custom_gemini_key') || '';
-          const w = localStorage.getItem('ljk_gsheet_webhook_url') || '';
-          const totalBytes = new Blob([c, r, k, w]).size;
-          setStorageUsageKB(Number((totalBytes / 1024).toFixed(1)));
-        } catch {
-          setStorageUsageKB(0);
-        }
-      }, []);
+        useEffect(() => {
+          let totalBytes = 0;
+          (scanQueue || []).forEach((item) => {
+            if (item.imageUrl) {
+              totalBytes += new Blob([item.imageUrl]).size;
+            } else if (item.base64) {
+              totalBytes += new Blob([item.base64]).size;
+            }
+          });
+
+          const kb = totalBytes / 1024;
+          if (kb >= 1024) {
+            setQueueSizeLabel(`${(kb / 1024).toFixed(2)} MB`);
+          } else {
+            setQueueSizeLabel(`${kb.toFixed(1)} KB`);
+          }
+        }, [scanQueue]);
 
       useEffect(() => {
         try {
