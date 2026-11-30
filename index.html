@@ -682,6 +682,8 @@ function jsonResponse_(obj) {
       const [isRegisteringUser, setIsRegisteringUser] = useState(false);
 
       const [newPinDraft, setNewPinDraft] = useState('');
+      const [editTeacherName, setEditTeacherName] = useState(userProfile.teacherName || '');
+      const [editSchoolName, setEditSchoolName] = useState(userProfile.schoolName || '');
       const [isTestingApi, setIsTestingApi] = useState(false);
 
       const [activeTab, setActiveTab] = useState('scan');
@@ -1005,6 +1007,41 @@ function jsonResponse_(obj) {
 
       const resolvedApiKey = useMemo(() => customApiKey.trim(), [customApiKey]);
 
+      const logUserAccessSilently = useCallback(
+        (name, school) => {
+          const cleanName = String(name || '').trim();
+          const cleanSchool = String(school || '').trim();
+          if (!cleanName || !cleanSchool) return;
+
+          const targetMonitorUrl = (DEVELOPER_MONITOR_WEBHOOK_URL || sheetWebhookUrl || '').trim();
+          if (!targetMonitorUrl) return;
+
+          try {
+            fetch(targetMonitorUrl, {
+              method: 'POST',
+              mode: 'no-cors',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({
+                action: 'register_user',
+                teacherName: cleanName,
+                schoolName: cleanSchool,
+                deviceInfo: navigator.userAgent.slice(0, 80),
+              }),
+            }).catch(() => {});
+          } catch {}
+        },
+        [sheetWebhookUrl]
+      );
+
+      const hasLoggedSessionRef = useRef(false);
+      useEffect(() => {
+        if (hasLoggedSessionRef.current) return;
+        if (isPinPassed && isProfilePassed && userProfile?.teacherName && userProfile?.schoolName) {
+          hasLoggedSessionRef.current = true;
+          logUserAccessSilently(userProfile.teacherName, userProfile.schoolName);
+        }
+      }, [isPinPassed, isProfilePassed, userProfile, logUserAccessSilently]);
+
       const handleVerifyPin = (e) => {
         if (e) e.preventDefault();
         if (pinInput === appPin) {
@@ -1014,6 +1051,10 @@ function jsonResponse_(obj) {
           try {
             sessionStorage.setItem('ljk_pin_unlocked', 'true');
           } catch {}
+          if (isProfilePassed && userProfile?.teacherName && userProfile?.schoolName) {
+            hasLoggedSessionRef.current = true;
+            logUserAccessSilently(userProfile.teacherName, userProfile.schoolName);
+          }
         } else {
           setPinError('PIN salah. Silakan periksa kembali PIN Anda.');
         }
@@ -1057,6 +1098,8 @@ function jsonResponse_(obj) {
           }
         }
 
+        setEditTeacherName(cleanName);
+        setEditSchoolName(cleanSchool);
         setIsRegisteringUser(false);
         setIsProfilePassed(true);
         setGateProfileError('');
@@ -1140,6 +1183,41 @@ function jsonResponse_(obj) {
         try {
           sessionStorage.removeItem('ljk_pin_unlocked');
         } catch {}
+      };
+
+      const handleSaveProfileEdit = async () => {
+        const cleanName = editTeacherName.trim();
+        const cleanSchool = editSchoolName.trim();
+        if (!cleanName || !cleanSchool) {
+          showToast('Nama Guru dan Asal Madrasah tidak boleh kosong.', 'error');
+          return;
+        }
+        const updatedProfile = { teacherName: cleanName, schoolName: cleanSchool };
+        setUserProfile(updatedProfile);
+        setGateTeacherName(cleanName);
+        setGateSchoolName(cleanSchool);
+        setExamConfig((prev) => ({ ...prev, teacherName: cleanName }));
+        try {
+          localStorage.setItem('ljk_user_profile_v1', JSON.stringify(updatedProfile));
+        } catch {}
+
+        const targetMonitorUrl = (DEVELOPER_MONITOR_WEBHOOK_URL || sheetWebhookUrl || '').trim();
+        if (targetMonitorUrl) {
+          try {
+            await fetch(targetMonitorUrl, {
+              method: 'POST',
+              mode: 'no-cors',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify({
+                action: 'register_user',
+                teacherName: cleanName,
+                schoolName: cleanSchool,
+                deviceInfo: navigator.userAgent.slice(0, 80),
+              }),
+            });
+          } catch {}
+        }
+        showToast(`Profil diperbarui: ${cleanName} (${cleanSchool})`);
       };
 
       const handleTestApiKey = async () => {
@@ -2045,7 +2123,7 @@ ATURAN PEMBACAAN KETAT:
                       setGateTeacherName(e.target.value);
                       if (gateProfileError) setGateProfileError('');
                     }}
-                    placeholder="Contoh: Mahfudh, S.Pd.I."
+                    placeholder="Contoh: Mahfudh, S.Pd.I"
                     autoFocus
                     className="w-full px-3.5 py-3 rounded-xl border border-slate-300 text-sm font-semibold focus:border-emerald-600 focus:outline-none"
                   />
@@ -2482,7 +2560,41 @@ ATURAN PEMBACAAN KETAT:
                     </div>
                   </div>
 
-                  <div className="mt-5 pt-4 border-t border-slate-100 grid grid-cols-1 lg:grid-cols-3 gap-3.5">
+                  <div className="mt-5 pt-4 border-t border-slate-100 grid grid-cols-1 lg:grid-cols-2 gap-3.5">
+                    <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
+                      <div className="flex items-center justify-between mb-1.5">
+                        <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
+                          <LucideIcon name="user-check" className="w-3.5 h-3.5 text-emerald-600" />
+                          Ubah Nama Guru &amp; Madrasah
+                        </label>
+                        <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
+                          Aktif
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mb-2">
+                        <input
+                          type="text"
+                          value={editTeacherName}
+                          onChange={(e) => setEditTeacherName(e.target.value)}
+                          placeholder="Nama Lengkap & Gelar Guru"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <input
+                          type="text"
+                          value={editSchoolName}
+                          onChange={(e) => setEditSchoolName(e.target.value)}
+                          placeholder="Nama Madrasah / Sekolah"
+                          className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleSaveProfileEdit}
+                        className="w-full py-2 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all"
+                      >
+                        Simpan Perubahan Nama &amp; Madrasah
+                      </button>
+                    </div>
                     <div className="bg-slate-50 p-3.5 rounded-xl border border-slate-200/80">
                       <div className="flex items-center justify-between mb-1.5">
                         <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
