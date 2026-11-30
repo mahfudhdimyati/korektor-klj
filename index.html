@@ -558,6 +558,41 @@ function jsonResponse_(obj) {
         }
       });
 
+      const [masterStudents, setMasterStudents] = useState(() => {
+        try {
+          const saved = localStorage.getItem('ljk_master_students_v1');
+          return saved ? JSON.parse(saved) : [];
+        } catch {
+          return [];
+        }
+      });
+
+      useEffect(() => {
+        try {
+          localStorage.setItem('ljk_master_students_v1', JSON.stringify(masterStudents));
+        } catch {}
+      }, [masterStudents]);
+
+      const syncMasterStudentsFromSheet = useCallback(async () => {
+        const url = sheetWebhookUrl.trim();
+        if (!url) return;
+        try {
+          const sep = url.includes('?') ? '&' : '?';
+          const res = await fetch(`${url}${sep}action=get_students`);
+          const json = await res.json();
+          if (json?.status === 'success' && Array.isArray(json.students)) {
+            setMasterStudents(json.students);
+            showToast(`Sinkronisasi ${json.students.length} data MASTER_SISWA berhasil!`);
+          }
+        } catch (err) {
+          console.warn('Gagal tarik MASTER_SISWA:', err);
+        }
+      }, [sheetWebhookUrl, showToast]);
+
+      useEffect(() => {
+        if (sheetWebhookUrl.trim()) syncMasterStudentsFromSheet();
+      }, [sheetWebhookUrl, syncMasterStudentsFromSheet]);
+
       const [autoClearAfterSheetSync, setAutoClearAfterSheetSync] = useState(true);
       const [isSyncingSheet, setIsSyncingSheet] = useState(false);
       const [showScriptModal, setShowScriptModal] = useState(false);
@@ -810,7 +845,7 @@ function jsonResponse_(obj) {
           return;
         }
         setIsTestingApi(true);
-        const modelsToTry = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'];
+        const modelsToTry = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
         let lastError = 'Periksa kunci atau koneksi internet';
         let connectedModel = '';
 
@@ -944,11 +979,11 @@ ATURAN PEMBACAAN KETAT:
    - Jika satu huruf ditandai jelas, isi j dengan huruf kapital tersebut dan r = 0.
    - Jika ada tanda coretan/ganti jawaban lalu menandai huruf lain, pilih huruf yang bersih dan isi r = 1.
    - Jika goresan berada tepat di garis batas antara dua huruf sehingga meragukan, pilih huruf terdekat dan isi r = 1.
-   - Jika kosong tidak dijawab, isi j = "" dan r = 1.`;
+   - Jika kosong tidak dijawab, isi j = "" dan r = 1.${masterStudents.length > 0 ? `\n4. REFERENSI MASTER SISWA (WAJIB COCOKKAN TERDEKAT): Cocokkan hasil bacaan tulisan tangan Nama Siswa (n), Nomor Peserta (p), dan Kelas (k) dengan daftar resmi berikut agar presisi tanpa salah ketik:\n${masterStudents.slice(0, 250).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa} | ${s.kelas}`).join('\n')}` : ''}`;
 
           let preferred = 'gemini-3.8-flash';
           try { preferred = localStorage.getItem('ljk_preferred_gemini_model') || 'gemini-3.8-flash'; } catch {}
-          const modelsOrder = [...new Set([preferred, 'gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite'])];
+          const modelsOrder = [...new Set([preferred, 'gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'])];
           let lastErrMsg = 'Gagal memindai LJK.';
 
           for (const modelName of modelsOrder) {
@@ -1049,7 +1084,7 @@ ATURAN PEMBACAAN KETAT:
           }
           throw new Error(lastErrMsg);
         },
-        [resolvedApiKey, examConfig.totalQuestions, examConfig.optionCount, examConfig.classInfo, activeOptions]
+        [resolvedApiKey, examConfig.totalQuestions, examConfig.optionCount, examConfig.classInfo, activeOptions, masterStudents]
       );
 
       useEffect(() => {
