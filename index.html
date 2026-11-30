@@ -939,10 +939,6 @@ function jsonResponse_(obj) {
 
 const [queueSizeLabel, setQueueSizeLabel] = useState('0 KB');
         const calculateStorageKB = useCallback(() => {}, []);
-
-        
-          });
-
           const kb = totalBytes / 1024;
           if (kb >= 1024) {
             setQueueSizeLabel(`${(kb / 1024).toFixed(2)} MB`);
