@@ -724,6 +724,7 @@ function jsonResponse_(obj) {
       const [confirmDeleteId, setConfirmDeleteId] = useState(null);
       const [confirmClearAll, setConfirmClearAll] = useState(false);
       const [duplicateWarning, setDuplicateWarning] = useState(null);
+      const [sheetDuplicateModal, setSheetDuplicateModal] = useState(null);
       const [saveAllModal, setSaveAllModal] = useState(null);
 
       const [examConfig, setExamConfig] = useState(() => {
@@ -2103,7 +2104,7 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
         );
       }, [studentRecords, searchQuery]);
 
-      const sendRecapToGoogleSheet = async () => {
+      const sendRecapToGoogleSheet = async (syncMode = 'check') => {
         if (studentRecords.length === 0) {
           showToast('Belum ada data nilai siswa untuk dikirim.', 'error');
           return;
@@ -2118,6 +2119,7 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
         try {
           const payload = {
             action: 'save_scores',
+            syncMode: syncMode,
             examName: examConfig.examName,
             subjectName: examConfig.subjectName,
             classInfo: examConfig.classInfo,
@@ -2146,19 +2148,34 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
             }),
           };
 
-          await fetch(sheetWebhookUrl.trim(), {
+          const res = await fetch(sheetWebhookUrl.trim(), {
             method: 'POST',
-            mode: 'no-cors',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
             body: JSON.stringify(payload),
           });
 
+          const result = await res.json();
+
+          if (result.status === 'duplicate_found') {
+            setSheetDuplicateModal({
+              count: result.duplicateCount,
+              names: result.duplicates || [],
+            });
+            setIsSyncingSheet(false);
+            return;
+          }
+
+          if (result.status === 'error') {
+            throw new Error(result.message || 'Terjadi kesalahan di Google Sheet');
+          }
+
+          setSheetDuplicateModal(null);
           const sentCount = studentRecords.length;
           if (autoClearAfterSheetSync) {
             setStudentRecords([]);
             showToast(`${sentCount} data terkirim ke Google Sheet & memori lokal HP dikosongkan!`);
           } else {
-            showToast(`${sentCount} data berhasil dikirim ke Google Sheet!`);
+            showToast(`${sentCount} data berhasil disimpan ke Google Sheet!`);
           }
         } catch (err) {
           showToast(`Gagal mengirim ke Google Sheet: ${err?.message || 'Periksa koneksi.'}`, 'error');
@@ -2556,6 +2573,54 @@ const downloadCSV = () => {
                     className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs"
                   >
                     Timpa Nilai Lama
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {sheetDuplicateModal && (
+            <div className="no-print fixed inset-0 z-50 bg-slate-900/65 backdrop-blur-xs flex items-center justify-center p-4">
+              <div className="bg-white rounded-2xl shadow-2xl border border-amber-300 max-w-md w-full overflow-hidden">
+                <div className="bg-amber-50 px-5 py-4 border-b border-amber-200 flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                    <LucideIcon name="alert-triangle" className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="font-bold text-amber-950 text-sm sm:text-base">
+                      Data Sudah Ada di Google Sheet!
+                    </h3>
+                    <p className="text-[11px] text-amber-800">
+                      Ditemukan {sheetDuplicateModal.count} data siswa yang sama pada Mapel {examConfig.subjectName}.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="p-5 space-y-3 text-xs sm:text-sm text-slate-700">
+                  <div className="bg-slate-50 p-3 rounded-xl border border-slate-200 max-h-32 overflow-y-auto space-y-1">
+                    {sheetDuplicateModal.names.map((nm, i) => (
+                      <div key={i} className="font-semibold text-slate-800">• {nm}</div>
+                    ))}
+                  </div>
+                  <p className="text-xs text-slate-600">
+                    Apakah Anda ingin <strong>Menimpa (Memperbarui)</strong> data lama di Google Sheet dengan nilai terbaru ini, atau <strong>Batal</strong> mengirim?
+                  </p>
+                </div>
+
+                <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-col sm:flex-row justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSheetDuplicateModal(null)}
+                    className="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 text-xs font-bold"
+                  >
+                    Batal (Cancel)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => sendRecapToGoogleSheet('overwrite')}
+                    className="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shadow-xs"
+                  >
+                    Timpa Data di Sheet
                   </button>
                 </div>
               </div>
@@ -3858,7 +3923,7 @@ const downloadCSV = () => {
                     <button
                       type="button"
                       disabled={isSyncingSheet}
-                      onClick={sendRecapToGoogleSheet}
+                      onClick={() => sendRecapToGoogleSheet('check')}
                       className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white shadow-xs"
                     >
                       <LucideIcon name={isSyncingSheet ? 'refresh-cw' : 'send'} className={`w-4 h-4 ${isSyncingSheet ? 'animate-spin' : ''}`} />
