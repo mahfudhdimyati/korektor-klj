@@ -1327,12 +1327,56 @@ function jsonResponse_(obj) {
         }
       };
 
-      const handleTotalQuestionsChange = (newTotal) => {
-        const clamped = Math.max(1, Math.min(60, Number(newTotal) || 1));
+      const handleTotalQuestionsChange = (rawVal) => {
+        if (rawVal === '') {
+          setExamConfig((prev) => ({ ...prev, totalQuestions: '' }));
+          return;
+        }
+        const parsed = parseInt(rawVal, 10);
+        if (isNaN(parsed)) return;
+        const clamped = Math.max(1, Math.min(60, parsed));
         setExamConfig((prev) => {
           const updatedKey = Array.from({ length: clamped }, (_, i) => prev.answerKey[i] || '');
           return { ...prev, totalQuestions: clamped, answerKey: updatedKey };
         });
+      };
+
+      const handlePgMaxScoreChange = (rawVal) => {
+        if (rawVal === '') {
+          setExamConfig((prev) => ({
+            ...prev,
+            pgMaxScore: '',
+            essayMaxScore: prev.useEssay ? 100 : 0,
+          }));
+          return;
+        }
+        const parsed = Number(rawVal);
+        if (isNaN(parsed)) return;
+        const clamped = Math.max(0, Math.min(100, parsed));
+        setExamConfig((prev) => ({
+          ...prev,
+          pgMaxScore: clamped,
+          essayMaxScore: prev.useEssay ? Number((100 - clamped).toFixed(2)) : 0,
+        }));
+      };
+
+      const handleEssayMaxScoreChange = (rawVal) => {
+        if (rawVal === '') {
+          setExamConfig((prev) => ({
+            ...prev,
+            essayMaxScore: '',
+            pgMaxScore: 100,
+          }));
+          return;
+        }
+        const parsed = Number(rawVal);
+        if (isNaN(parsed)) return;
+        const clamped = Math.max(0, Math.min(100, parsed));
+        setExamConfig((prev) => ({
+          ...prev,
+          essayMaxScore: clamped,
+          pgMaxScore: Number((100 - clamped).toFixed(2)),
+        }));
       };
 
       const handleBulkKeyInput = (text) => {
@@ -1711,13 +1755,18 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
           }
         }
 
-        const pgMax = Number(examConfig.pgMaxScore) || 100;
+        const totalQ = Number(examConfig.totalQuestions) || 1;
+        const pgMax = examConfig.pgMaxScore === '' || examConfig.pgMaxScore === undefined || examConfig.pgMaxScore === null
+          ? 0
+          : Number(examConfig.pgMaxScore);
         const pgScore =
-          examConfig.totalQuestions > 0
-            ? Number(((correct / examConfig.totalQuestions) * pgMax).toFixed(2))
+          totalQ > 0
+            ? Number(((correct / totalQ) * pgMax).toFixed(2))
             : 0;
 
-        const essayVal = examConfig.useEssay ? Number(essayScoreInput) || 0 : 0;
+        const essayVal = examConfig.useEssay
+          ? (essayScoreInput === '' || essayScoreInput === undefined || essayScoreInput === null ? 0 : Number(essayScoreInput))
+          : 0;
         const finalScore = Number((pgScore + essayVal).toFixed(2));
 
         return { correct, wrong, empty, doubtful, pgScore, essayScore: essayVal, finalScore };
@@ -2949,6 +2998,11 @@ const downloadCSV = () => {
                         max={60}
                         value={examConfig.totalQuestions}
                         onChange={(e) => handleTotalQuestionsChange(e.target.value)}
+                        onBlur={() => {
+                          if (examConfig.totalQuestions === '' || Number(examConfig.totalQuestions) < 1) {
+                            handleTotalQuestionsChange('1');
+                          }
+                        }}
                         className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>
@@ -2957,10 +3011,25 @@ const downloadCSV = () => {
                       <label className="block text-xs font-bold text-slate-600 mb-1">KKM (Batas Tuntas)</label>
                       <input
                         type="number"
-                        min={1}
+                        min={0}
                         max={100}
-                        value={examConfig.kkm || 75}
-                        onChange={(e) => setExamConfig((prev) => ({ ...prev, kkm: Number(e.target.value) || 75 }))}
+                        value={examConfig.kkm}
+                        onChange={(e) => {
+                          const v = e.target.value;
+                          if (v === '') {
+                            setExamConfig((prev) => ({ ...prev, kkm: '' }));
+                          } else {
+                            const num = Number(v);
+                            if (!isNaN(num)) {
+                              setExamConfig((prev) => ({ ...prev, kkm: Math.max(0, Math.min(100, num)) }));
+                            }
+                          }
+                        }}
+                        onBlur={() => {
+                          if (examConfig.kkm === '') {
+                            setExamConfig((prev) => ({ ...prev, kkm: 75 }));
+                          }
+                        }}
                         className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                     </div>
@@ -2970,15 +3039,26 @@ const downloadCSV = () => {
                       <div className="flex gap-1.5">
                         <input
                           type="number"
-                          min={1}
+                          min={0}
                           max={100}
+                          step="any"
                           value={examConfig.pgMaxScore}
-                          onChange={(e) => setExamConfig((prev) => ({ ...prev, pgMaxScore: Number(e.target.value) || 0 }))}
+                          onChange={(e) => handlePgMaxScoreChange(e.target.value)}
+                          onBlur={() => {
+                            if (examConfig.pgMaxScore === '') handlePgMaxScoreChange('0');
+                          }}
                           className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
                         <button
                           type="button"
-                          onClick={() => setExamConfig((prev) => ({ ...prev, pgMaxScore: 100, useEssay: false }))}
+                          onClick={() =>
+                            setExamConfig((prev) => ({
+                              ...prev,
+                              pgMaxScore: 100,
+                              essayMaxScore: 0,
+                              useEssay: false,
+                            }))
+                          }
                           className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold shrink-0"
                         >
                           100
@@ -2991,28 +3071,44 @@ const downloadCSV = () => {
                         <input
                           type="checkbox"
                           checked={examConfig.useEssay}
-                          onChange={(e) =>
-                            setExamConfig((prev) => ({
-                              ...prev,
-                              useEssay: e.target.checked,
-                              pgMaxScore: e.target.checked ? 70 : 100,
-                            }))
-                          }
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setExamConfig((prev) => {
+                              if (!checked) {
+                                return { ...prev, useEssay: false, pgMaxScore: 100, essayMaxScore: 0 };
+                              }
+                              const curPg = Number(prev.pgMaxScore);
+                              const nextPg = !isNaN(curPg) && curPg < 100 ? curPg : 70;
+                              return {
+                                ...prev,
+                                useEssay: true,
+                                pgMaxScore: nextPg,
+                                essayMaxScore: Number((100 - nextPg).toFixed(2)),
+                              };
+                            });
+                          }}
                           className="w-5 h-5 rounded text-emerald-600 focus:ring-emerald-500"
                         />
                         <span className="text-xs sm:text-sm font-bold text-slate-700">Gabung Nilai Uraian</span>
                       </label>
 
                       {examConfig.useEssay && (
-                        <div className="flex items-center gap-2 ml-auto">
+                        <div className="flex flex-wrap items-center gap-2 ml-auto">
+                          <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
+                            Total PG + Uraian = {(Number(examConfig.pgMaxScore) || 0) + (Number(examConfig.essayMaxScore) || 0)}
+                          </span>
                           <span className="text-xs text-slate-500 font-medium">Maks Uraian:</span>
                           <input
                             type="number"
-                            min={1}
+                            min={0}
                             max={100}
+                            step="any"
                             value={examConfig.essayMaxScore}
-                            onChange={(e) => setExamConfig((prev) => ({ ...prev, essayMaxScore: Number(e.target.value) || 0 }))}
-                            className="w-20 px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm font-bold text-center bg-white"
+                            onChange={(e) => handleEssayMaxScoreChange(e.target.value)}
+                            onBlur={() => {
+                              if (examConfig.essayMaxScore === '') handleEssayMaxScoreChange('0');
+                            }}
+                            className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 text-sm font-bold text-center bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                           />
                         </div>
                       )}
@@ -3477,8 +3573,25 @@ const downloadCSV = () => {
                                     type="number"
                                     min={0}
                                     max={examConfig.essayMaxScore}
+                                    step="any"
                                     value={activeScanItem.data.essayScore}
-                                    onChange={(e) => updateActiveScanMeta('essayScore', Number(e.target.value) || 0)}
+                                    onChange={(e) => {
+                                      const v = e.target.value;
+                                      if (v === '') {
+                                        updateActiveScanMeta('essayScore', '');
+                                      } else {
+                                        const num = Number(v);
+                                        if (!isNaN(num)) {
+                                          const maxE = Number(examConfig.essayMaxScore) || 100;
+                                          updateActiveScanMeta('essayScore', Math.max(0, Math.min(maxE, num)));
+                                        }
+                                      }
+                                    }}
+                                    onBlur={() => {
+                                      if (activeScanItem.data.essayScore === '') {
+                                        updateActiveScanMeta('essayScore', 0);
+                                      }
+                                    }}
                                     className="w-16 mt-0.5 text-center text-sm font-extrabold text-slate-800 border border-slate-300 rounded-lg px-1 py-1"
                                   />
                                 </div>
