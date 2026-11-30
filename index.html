@@ -810,7 +810,7 @@ function jsonResponse_(obj) {
           return;
         }
         setIsTestingApi(true);
-        const modelsToTry = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+        const modelsToTry = ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'];
         let lastError = 'Periksa kunci atau koneksi internet';
         let connectedModel = '';
 
@@ -946,10 +946,9 @@ ATURAN PEMBACAAN KETAT:
    - Jika goresan berada tepat di garis batas antara dua huruf sehingga meragukan, pilih huruf terdekat dan isi r = 1.
    - Jika kosong tidak dijawab, isi j = "" dan r = 1.`;
 
-          let preferred = 'gemini-2.5-flash';
-          try { preferred = localStorage.getItem('ljk_preferred_gemini_model') || 'gemini-2.5-flash'; } catch {}
-          const modelsOrder = [...new Set([preferred, 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'])];
-
+          let preferred = 'gemini-3.8-flash';
+          try { preferred = localStorage.getItem('ljk_preferred_gemini_model') || 'gemini-3.8-flash'; } catch {}
+          const modelsOrder = [...new Set([preferred, 'gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-2.5-flash-lite'])];
           let lastErrMsg = 'Gagal memindai LJK.';
 
           for (const modelName of modelsOrder) {
