@@ -259,7 +259,59 @@
         students: students
       });
     }
+if (action === 'get_recap') {
+      var targetKelas = (e && e.parameter && e.parameter.kelas) ? String(e.parameter.kelas).trim().toUpperCase() : '';
+      var targetMapel = (e && e.parameter && e.parameter.mapel) ? String(e.parameter.mapel).trim().toUpperCase() : '';
+      var masterSheet = ss.getSheetByName('MASTER_DATA');
+      var records = [];
 
+      if (masterSheet && masterSheet.getLastRow() > 1) {
+        var lastCol = masterSheet.getLastColumn();
+        var rows = masterSheet.getRange(2, 1, masterSheet.getLastRow() - 1, lastCol).getValues();
+
+        for (var i = 0; i < rows.length; i++) {
+          var rowKelas = String(rows[i][2] || '').trim().toUpperCase();
+          var rowMapel = String(rows[i][3] || '').trim().toUpperCase();
+
+          if ((!targetKelas || rowKelas === targetKelas) && (!targetMapel || rowMapel === targetMapel)) {
+            var detailStr = String(rows[i][74] || '');
+            var jwbArr = detailStr ? detailStr.split(',') : [];
+            var jawabanObjList = jwbArr.map(function (ans, qIdx) {
+              var cleanAns = String(ans || '').trim().toUpperCase();
+              var validAns = (cleanAns && cleanAns !== '-') ? cleanAns : null;
+              return {
+                no: qIdx + 1,
+                pilih: validAns,
+                status: validAns ? 'yakin' : 'ragu',
+                catatan: ''
+              };
+            });
+
+            records.push({
+              id: 'sheet_' + (i + 2) + '_' + new Date().getTime(),
+              nama_siswa: String(rows[i][5] || 'Siswa Tanpa Nama').trim(),
+              nomor_peserta: String(rows[i][4] || '-').trim(),
+              kelas: rowKelas,
+              subjectName: rowMapel,
+              correct: Number(rows[i][6]) || 0,
+              wrong: Number(rows[i][7]) || 0,
+              empty: Number(rows[i][8]) || 0,
+              pgScore: Number(rows[i][9]) || 0,
+              essayScore: Number(rows[i][10]) || 0,
+              finalScore: Number(rows[i][11]) || 0,
+              jawaban: jawabanObjList
+            });
+          }
+        }
+      }
+
+      return jsonResponse_({
+        status: 'success',
+        action: 'get_recap',
+        count: records.length,
+        records: records
+      });
+    }
     return jsonResponse_({ status: 'ok', message: 'KLJ Apps Script Web App Aktif' });
   } catch (err) {
     return jsonResponse_({ status: 'error', message: err.toString() });
@@ -911,6 +963,7 @@ function jsonResponse_(obj) {
 
       const [autoClearAfterSheetSync, setAutoClearAfterSheetSync] = useState(true);
       const [isSyncingSheet, setIsSyncingSheet] = useState(false);
+      const [isPullingRecap, setIsPullingRecap] = useState(false);
       const [showScriptModal, setShowScriptModal] = useState(false);
 
       const [studentRecords, setStudentRecords] = useState(() => {
@@ -2167,7 +2220,85 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
           setIsSyncingSheet(false);
         }
       };
+const pullRecapFromGoogleSheet = async () => {
+        const url = sheetWebhookUrl.trim();
+        if (!url) {
+          setShowScriptModal(true);
+          showToast('Tempelkan URL Webhook Google Apps Script terlebih dahulu.', 'info');
+          return;
+        }
 
+        setIsPullingRecap(true);
+        try {
+          const sep = url.includes('?') ? '&' : '?';
+          const params = new URLSearchParams({
+            action: 'get_recap',
+            kelas: (examConfig.classInfo || '').trim().toUpperCase(),
+            mapel: (examConfig.subjectName || '').trim().toUpperCase(),
+          });
+
+          const res = await fetch(`${url}${sep}${params.toString()}`);
+          const result = await res.json();
+
+          if (result.status === 'error') {
+            throw new Error(result.message || 'Gagal membaca data dari Google Sheet.');
+          }
+
+          const fetchedRecords = Array.isArray(result.records) ? result.records : [];
+          if (fetchedRecords.length === 0) {
+            showToast(
+              `Tidak ditemukan data di MASTER_DATA untuk Kelas ${examConfig.classInfo} - Mapel ${examConfig.subjectName}.`,
+              'info'
+            );
+            setIsPullingRecap(false);
+            return;
+          }
+
+          const normStr = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+          setStudentRecords((prev) => {
+            let merged = [...prev];
+            fetchedRecords.forEach((incoming, idx) => {
+              const normalizedJawaban = Array.from({ length: examConfig.totalQuestions }, (_, qIdx) => {
+                const existingAns = incoming.jawaban?.[qIdx];
+                return existingAns
+                  ? existingAns
+                  : { no: qIdx + 1, pilih: null, status: 'ragu', catatan: '' };
+              });
+
+              const cleanItem = {
+                ...incoming,
+                id: incoming.id || `pulled_${Date.now()}_${idx}`,
+                jawaban: normalizedJawaban,
+              };
+
+              const existingIdx = merged.findIndex(
+                (r) =>
+                  normStr(r.nama_siswa) === normStr(cleanItem.nama_siswa) &&
+                  normStr(r.kelas) === normStr(cleanItem.kelas) &&
+                  normStr(r.subjectName || examConfig.subjectName) === normStr(cleanItem.subjectName)
+              );
+
+              if (existingIdx !== -1) {
+                merged[existingIdx] = { ...cleanItem, id: merged[existingIdx].id };
+              } else {
+                merged.push(cleanItem);
+              }
+            });
+            return merged;
+          });
+
+          showToast(
+            `Berhasil menarik ${fetchedRecords.length} data rekap (${examConfig.classInfo} - ${examConfig.subjectName}) ke HP!`
+          );
+        } catch (err) {
+          showToast(
+            `Gagal menarik data: ${err?.message || 'Pastikan Apps Script sudah diperbarui & di-deploy versi baru.'}`,
+            'error'
+          );
+        } finally {
+          setIsPullingRecap(false);
+        }
+      };
 const downloadCSV = () => {
         if (studentRecords.length === 0) {
           showToast('Belum ada data nilai siswa untuk diunduh.', 'error');
@@ -3903,7 +4034,16 @@ const downloadCSV = () => {
                       <LucideIcon name="code" className="w-4 h-4" />
                       <span>{sheetWebhookUrl ? 'Atur URL Sheet' : 'Setup Google Sheet'}</span>
                     </button>
-
+<button
+                      type="button"
+                      disabled={isPullingRecap}
+                      onClick={pullRecapFromGoogleSheet}
+                      title="Tarik kembali data rekap Kelas & Mapel aktif dari Google Sheet ke HP"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white shadow-xs"
+                    >
+                      <LucideIcon name={isPullingRecap ? 'refresh-cw' : 'download-cloud'} className={`w-4 h-4 ${isPullingRecap ? 'animate-spin' : ''}`} />
+                      <span>{isPullingRecap ? 'Menarik...' : 'Tarik dari Sheet'}</span>
+                    </button>
                     <button
                       type="button"
                       disabled={isSyncingSheet}
