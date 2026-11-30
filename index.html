@@ -1417,8 +1417,7 @@ ATURAN PEMBACAAN KETAT:
    - Jika goresan berada tepat di garis batas antara dua huruf sehingga meragukan, pilih huruf terdekat dan isi r = 1.
    - Jika kosong tidak dijawab, isi j = "" dan r = 1.${masterStudents.length > 0 ? `
 4. REFERENSI MASTER SISWA (WAJIB PILIH PERSIS DARI DAFTAR INI): Cocokkan hasil bacaan tulisan tangan Nama Siswa (n), Nomor Peserta (p), dan Kelas (k) dengan daftar resmi berikut. Jika menemukan siswa yang cocok, WAJIB keluarkan nilai n, p, dan k PERSIS SAMA seperti tertulis di daftar resmi ini (jangan mengarang ejaan baru):
-${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa} | ${s.kelas}`).join('
-')}` : ''}`;
+${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa} | ${s.kelas}`).join('')}` : ''}`;
 
           let preferred = 'gemini-3.8-flash';
           try { preferred = localStorage.getItem('ljk_preferred_gemini_model') || 'gemini-3.8-flash'; } catch {}
