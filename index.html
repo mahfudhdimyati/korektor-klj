@@ -1417,7 +1417,7 @@ ATURAN PEMBACAAN KETAT:
    - Jika goresan berada tepat di garis batas antara dua huruf sehingga meragukan, pilih huruf terdekat dan isi r = 1.
    - Jika kosong tidak dijawab, isi j = "" dan r = 1.${masterStudents.length > 0 ? `
 4. REFERENSI MASTER SISWA (WAJIB PILIH PERSIS DARI DAFTAR INI): Cocokkan hasil bacaan tulisan tangan Nama Siswa (n), Nomor Peserta (p), dan Kelas (k) dengan daftar resmi berikut. Jika menemukan siswa yang cocok, WAJIB keluarkan nilai n, p, dan k PERSIS SAMA seperti tertulis di daftar resmi ini (jangan mengarang ejaan baru):
-${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa} | ${s.kelas}`).join('')}` : ''}`;
+${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa} | ${s.kelas}`).join('\n')}` : ''}`;
 
           let preferred = 'gemini-3.8-flash';
           try { preferred = localStorage.getItem('ljk_preferred_gemini_model') || 'gemini-3.8-flash'; } catch {}
@@ -2122,7 +2122,7 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
             <div className="bg-white rounded-3xl shadow-2xl border border-emerald-200/40 max-w-sm w-full p-6 sm:p-7 text-center">
               <PinDeveloperAvatar />
               <div className="inline-block bg-emerald-100 text-emerald-800 text-[10px] font-extrabold px-2.5 py-0.5 rounded-full uppercase tracking-wider mb-1">
-                Verifikasi PIN
+                Lapisan 1 dari 2 • Verifikasi PIN
               </div>
               <h1 className="text-lg sm:text-xl font-black text-slate-800">
                 Korektor Lembar Jawaban (KLJ)
