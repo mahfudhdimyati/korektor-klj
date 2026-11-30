@@ -2053,9 +2053,40 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
         showToast(`Mengedit jawaban ${record.nama_siswa}`);
       };
 
+      const [selectedFilterKelas, setSelectedFilterKelas] = useState('ALL');
+      const [selectedFilterMapel, setSelectedFilterMapel] = useState('ALL');
+
+      const availableKelasList = useMemo(() => {
+        const setK = new Set();
+        studentRecords.forEach((r) => {
+          const k = String(r.kelas || '').trim().toUpperCase();
+          if (k) setK.add(k);
+        });
+        return Array.from(setK).sort();
+      }, [studentRecords]);
+
+      const availableMapelList = useMemo(() => {
+        const setM = new Set();
+        studentRecords.forEach((r) => {
+          const m = String(r.subjectName || examConfig.subjectName || '').trim().toUpperCase();
+          if (m) setM.add(m);
+        });
+        return Array.from(setM).sort();
+      }, [studentRecords, examConfig.subjectName]);
+
+      const targetRecordsForAnalysis = useMemo(() => {
+        return studentRecords.filter((r) => {
+          const k = String(r.kelas || '').trim().toUpperCase();
+          const m = String(r.subjectName || examConfig.subjectName || '').trim().toUpperCase();
+          const matchK = selectedFilterKelas === 'ALL' || k === selectedFilterKelas;
+          const matchM = selectedFilterMapel === 'ALL' || m === selectedFilterMapel;
+          return matchK && matchM;
+        });
+      }, [studentRecords, examConfig.subjectName, selectedFilterKelas, selectedFilterMapel]);
+
       const classAnalytics = useMemo(() => {
         const kkmVal = Number(examConfig.kkm) || 75;
-        if (studentRecords.length === 0) {
+        if (targetRecordsForAnalysis.length === 0) {
           return {
             count: 0,
             avg: 0,
@@ -2070,13 +2101,13 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
           };
         }
 
-        const scores = studentRecords.map((r) => r.finalScore);
+        const scores = targetRecordsForAnalysis.map((r) => r.finalScore);
         const sum = scores.reduce((a, b) => a + b, 0);
         const avg = Number((sum / scores.length).toFixed(2));
         const highest = Math.max(...scores);
         const lowest = Math.min(...scores);
 
-        const remedialList = studentRecords
+        const remedialList = targetRecordsForAnalysis
           .filter((r) => r.finalScore < kkmVal)
           .map((r) => ({
             ...r,
@@ -2084,19 +2115,19 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
           }))
           .sort((a, b) => a.finalScore - b.finalScore);
 
-        const passCount = studentRecords.length - remedialList.length;
-        const passRate = Math.round((passCount / studentRecords.length) * 100);
+        const passCount = targetRecordsForAnalysis.length - remedialList.length;
+        const passRate = Math.round((passCount / targetRecordsForAnalysis.length) * 100);
 
         const questionStats = Array.from({ length: examConfig.totalQuestions }, (_, idx) => {
           const key = examConfig.answerKey[idx];
           let correctCount = 0;
           let wrongCount = 0;
-          studentRecords.forEach((rec) => {
+          targetRecordsForAnalysis.forEach((rec) => {
             const chosen = rec.jawaban?.[idx]?.pilih;
             if (key && chosen === key) correctCount++;
             else if (key && chosen !== key) wrongCount++;
           });
-          const masteryPercent = Math.round((correctCount / studentRecords.length) * 100);
+          const masteryPercent = Math.round((correctCount / targetRecordsForAnalysis.length) * 100);
           let category = 'Sedang';
           if (masteryPercent > 70) category = 'Mudah';
           else if (masteryPercent < 30) category = 'Sulit';
@@ -2106,7 +2137,7 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
             key: key || '-',
             correctCount,
             wrongCount,
-            wrongPercent: Math.round((wrongCount / studentRecords.length) * 100),
+            wrongPercent: Math.round((wrongCount / targetRecordsForAnalysis.length) * 100),
             masteryPercent,
             category,
           };
@@ -2117,7 +2148,7 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
           .sort((a, b) => b.wrongCount - a.wrongCount);
 
         return {
-          count: studentRecords.length,
+          count: targetRecordsForAnalysis.length,
           avg,
           highest,
           lowest,
@@ -2128,18 +2159,19 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
           remedialList,
           allQuestionStats: questionStats,
         };
-      }, [studentRecords, examConfig]);
+      }, [targetRecordsForAnalysis, examConfig]);
 
       const filteredRecords = useMemo(() => {
-        if (!searchQuery.trim()) return studentRecords;
-        const q = searchQuery.toLowerCase();
-        return studentRecords.filter(
-          (r) =>
-            r.nama_siswa.toLowerCase().includes(q) ||
-            r.kelas.toLowerCase().includes(q) ||
-            r.nomor_peserta.toLowerCase().includes(q)
-        );
-      }, [studentRecords, searchQuery]);
+        const q = searchQuery.trim().toLowerCase();
+        return targetRecordsForAnalysis.filter((r) => {
+          if (!q) return true;
+          return (
+            String(r.nama_siswa || '').toLowerCase().includes(q) ||
+            String(r.kelas || '').toLowerCase().includes(q) ||
+            String(r.nomor_peserta || '').toLowerCase().includes(q)
+          );
+        });
+      }, [targetRecordsForAnalysis, searchQuery]);
 
       const sendRecapToGoogleSheet = async (syncMode = 'check') => {
         if (studentRecords.length === 0) {
@@ -2288,7 +2320,7 @@ const pullRecapFromGoogleSheet = async () => {
           });
 
           showToast(
-            `(`Berhasil menarik ${fetchedRecords.length} data rekap (semua kelas & mapel) ke HP!`);
+            `Berhasil menarik ${fetchedRecords.length} data rekap (semua kelas & mapel) ke HP!`
           );
         } catch (err) {
           showToast(
@@ -4229,8 +4261,30 @@ const downloadCSV = () => {
                       Analisis Butir Soal &amp; Daftar Remedial
                     </h2>
                     <p className="text-xs text-slate-500 mt-0.5">
-                      Kelas {examConfig.classInfo} • {examConfig.subjectName} • KKM {examConfig.kkm} ({studentRecords.length} Peserta)
+                      Kelas {selectedFilterKelas === 'ALL' ? 'Semua Kelas' : selectedFilterKelas} • {selectedFilterMapel === 'ALL' ? 'Semua Mapel' : selectedFilterMapel} • KKM {examConfig.kkm} ({classAnalytics.count} Peserta)
                     </p>
+                    <div className="flex flex-wrap items-center gap-2 mt-2.5">
+                      <select
+                        value={selectedFilterKelas}
+                        onChange={(e) => setSelectedFilterKelas(e.target.value)}
+                        className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-slate-50 text-slate-700 focus:outline-none focus:border-emerald-500"
+                      >
+                        <option value="ALL">Semua Kelas ({studentRecords.length})</option>
+                        {availableKelasList.map((k) => (
+                          <option key={k} value={k}>Kelas {k}</option>
+                        ))}
+                      </select>
+                      <select
+                        value={selectedFilterMapel}
+                        onChange={(e) => setSelectedFilterMapel(e.target.value)}
+                        className="px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-300 bg-slate-50 text-slate-700 focus:outline-none focus:border-emerald-500"
+                      >
+                        <option value="ALL">Semua Mapel</option>
+                        {availableMapelList.map((m) => (
+                          <option key={m} value={m}>{m}</option>
+                        ))}
+                      </select>
+                    </div>
                   </div>
                   <div className="inline-flex items-center gap-2 bg-emerald-50 text-emerald-800 border border-emerald-200 px-3 py-1.5 rounded-xl text-xs font-bold">
                     <span>Ketuntasan Klasikal:</span>
