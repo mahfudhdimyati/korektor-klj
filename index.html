@@ -1706,6 +1706,98 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
         showToast(`${files.length} foto masuk antrean scan.`);
       };
 
+      const rotateImageDataUrl = (dataUrl, degrees) =>
+        new Promise((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => {
+            const rad = (degrees * Math.PI) / 180;
+            const sin = Math.abs(Math.sin(rad));
+            const cos = Math.abs(Math.cos(rad));
+            const newW = Math.round(img.width * cos + img.height * sin);
+            const newH = Math.round(img.width * sin + img.height * cos);
+            const canvas = document.createElement('canvas');
+            canvas.width = newW;
+            canvas.height = newH;
+            const ctx = canvas.getContext('2d');
+            ctx.translate(newW / 2, newH / 2);
+            ctx.rotate(rad);
+            ctx.drawImage(img, -img.width / 2, -img.height / 2);
+            const rotatedDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+            resolve({
+              dataUrl: rotatedDataUrl,
+              base64: rotatedDataUrl.split(',')[1],
+              mimeType: 'image/jpeg',
+            });
+          };
+          img.onerror = reject;
+          img.src = dataUrl;
+        });
+
+      const handleRotateQueueItem = async (item, deltaDeg = 90) => {
+        if (!item || !item.imageUrl) {
+          showToast('Gambar tidak tersedia untuk diputar.', 'error');
+          return;
+        }
+        try {
+          const { dataUrl, base64, mimeType } = await rotateImageDataUrl(item.imageUrl, deltaDeg);
+          setScanQueue((prev) =>
+            prev.map((q) =>
+              q.id === item.id
+                ? { ...q, imageUrl: dataUrl, base64, mimeType }
+                : q
+            )
+          );
+          setRotation(0);
+          showToast(`Gambar diputar ${deltaDeg > 0 ? '90° ke kanan' : '90° ke kiri'}.`);
+        } catch (err) {
+          showToast('Gagal memutar gambar.', 'error');
+        }
+      };
+
+      const handleRescanQueueItem = async (item, rotateDegFirst = 0) => {
+        if (!item) return;
+        let currentUrl = item.imageUrl;
+        let currentBase64 = item.base64 || (currentUrl ? currentUrl.split(',')[1] : '');
+        let currentMime = item.mimeType || 'image/jpeg';
+
+        if (!currentBase64) {
+          showToast('Foto asli tidak tersedia di antrean untuk di-scan ulang.', 'error');
+          return;
+        }
+
+        try {
+          if (rotateDegFirst !== 0 && currentUrl) {
+            const rotated = await rotateImageDataUrl(currentUrl, rotateDegFirst);
+            currentUrl = rotated.dataUrl;
+            currentBase64 = rotated.base64;
+            currentMime = rotated.mimeType;
+            setRotation(0);
+          }
+
+          setScanQueue((prev) =>
+            prev.map((q) =>
+              q.id === item.id
+                ? {
+                    ...q,
+                    imageUrl: currentUrl,
+                    base64: currentBase64,
+                    mimeType: currentMime,
+                    status: 'queued',
+                    errorMsg: '',
+                  }
+                : q
+            )
+          );
+          showToast(
+            rotateDegFirst !== 0
+              ? 'Gambar diputar & dimasukkan ke antrean scan ulang...'
+              : 'Lembar dimasukkan ke antrean scan ulang...'
+          );
+        } catch (err) {
+          showToast('Gagal memproses scan ulang.', 'error');
+        }
+      };
+
       const retryQueueItem = (item) => {
         const base64 = item.base64 || (item.imageUrl ? item.imageUrl.split(',')[1] : '');
         if (!base64) return;
@@ -3582,28 +3674,51 @@ const downloadCSV = () => {
                         </button>
 
                         {!activeScanItem.isDemo && activeScanItem.imageUrl && showPhotoMobile && (
-                          <div className="flex items-center gap-1">
+                          <div className="flex flex-wrap items-center gap-1">
                             <button
                               type="button"
+                              title="Perkecil"
                               onClick={() => setZoomLevel((z) => Math.max(0.75, z - 0.25))}
-                              className="p-2 rounded-lg bg-white hover:bg-slate-200 text-slate-700 border border-slate-200"
+                              className="p-1.5 sm:p-2 rounded-lg bg-white hover:bg-slate-200 text-slate-700 border border-slate-200"
                             >
                               <LucideIcon name="zoom-out" className="w-3.5 h-3.5" />
                             </button>
                             <span className="text-[11px] font-bold px-1 text-slate-600">{Math.round(zoomLevel * 100)}%</span>
                             <button
                               type="button"
+                              title="Perbesar"
                               onClick={() => setZoomLevel((z) => Math.min(2.5, z + 0.25))}
-                              className="p-2 rounded-lg bg-white hover:bg-slate-200 text-slate-700 border border-slate-200"
+                              className="p-1.5 sm:p-2 rounded-lg bg-white hover:bg-slate-200 text-slate-700 border border-slate-200"
                             >
                               <LucideIcon name="zoom-in" className="w-3.5 h-3.5" />
                             </button>
                             <button
                               type="button"
-                              onClick={() => setRotation((r) => (r + 90) % 360)}
-                              className="p-2 rounded-lg bg-white hover:bg-slate-200 text-slate-700 border border-slate-200"
+                              title="Putar Gambar 90° ke Kiri"
+                              disabled={activeScanItem.status === 'processing'}
+                              onClick={() => handleRotateQueueItem(activeScanItem, -90)}
+                              className="p-1.5 sm:p-2 rounded-lg bg-white hover:bg-slate-200 disabled:opacity-50 text-slate-700 border border-slate-200"
+                            >
+                              <LucideIcon name="rotate-ccw" className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Putar Gambar 90° ke Kanan"
+                              disabled={activeScanItem.status === 'processing'}
+                              onClick={() => handleRotateQueueItem(activeScanItem, 90)}
+                              className="p-1.5 sm:p-2 rounded-lg bg-white hover:bg-slate-200 disabled:opacity-50 text-slate-700 border border-slate-200"
                             >
                               <LucideIcon name="rotate-cw" className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Scan Ulang Lembar Ini dengan AI"
+                              disabled={activeScanItem.status === 'processing' || activeScanItem.status === 'queued'}
+                              onClick={() => handleRescanQueueItem(activeScanItem, 0)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:py-2 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-[11px] font-bold shadow-2xs"
+                            >
+                              <LucideIcon name="refresh-cw" className="w-3.5 h-3.5" />
+                              <span>Scan Ulang</span>
                             </button>
                           </div>
                         )}
@@ -3646,14 +3761,26 @@ const downloadCSV = () => {
                             <h3 className="text-sm font-bold text-rose-900">Gagal Memindai Foto</h3>
                             <p className="text-xs text-rose-700 mt-1">{activeScanItem.errorMsg}</p>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => retryQueueItem(activeScanItem)}
-                            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
-                          >
-                            <LucideIcon name="refresh-cw" className="w-3.5 h-3.5" />
-                            <span>Coba Pindai Ulang</span>
-                          </button>
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            {activeScanItem.imageUrl && (
+                              <button
+                                type="button"
+                                onClick={() => handleRescanQueueItem(activeScanItem, 90)}
+                                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold"
+                              >
+                                <LucideIcon name="rotate-cw" className="w-3.5 h-3.5" />
+                                <span>Putar 90° &amp; Scan Ulang</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleRescanQueueItem(activeScanItem, 0)}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold"
+                            >
+                              <LucideIcon name="refresh-cw" className="w-3.5 h-3.5" />
+                              <span>Coba Pindai Ulang</span>
+                            </button>
+                          </div>
                         </div>
                       )}
 
@@ -3664,17 +3791,41 @@ const downloadCSV = () => {
                               <span className="text-xs font-extrabold uppercase tracking-wider text-emerald-700">
                                 Identitas &amp; Hasil Penilaian
                               </span>
-                              <span
-                                className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full ${
-                                  activeStats.finalScore >= (Number(examConfig.kkm) || 75)
-                                    ? 'bg-emerald-100 text-emerald-800'
-                                    : 'bg-rose-100 text-rose-800'
-                                }`}
-                              >
-                                {activeStats.finalScore >= (Number(examConfig.kkm) || 75)
-                                  ? `TUNTAS (KKM ${examConfig.kkm})`
-                                  : `REMEDIAL (< KKM ${examConfig.kkm})`}
-                              </span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {!activeScanItem.isDemo && activeScanItem.imageUrl && (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRescanQueueItem(activeScanItem, 90)}
+                                      title="Putar gambar 90° ke kanan lalu pindai ulang dengan AI"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-[11px] font-bold transition-all"
+                                    >
+                                      <LucideIcon name="rotate-cw" className="w-3 h-3" />
+                                      <span>Putar 90° &amp; Scan</span>
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleRescanQueueItem(activeScanItem, 0)}
+                                      title="Pindai ulang lembar ini dengan AI"
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 text-[11px] font-bold transition-all"
+                                    >
+                                      <LucideIcon name="refresh-cw" className="w-3 h-3" />
+                                      <span>Scan Ulang</span>
+                                    </button>
+                                  </>
+                                )}
+                                <span
+                                  className={`text-xs font-extrabold px-2.5 py-0.5 rounded-full ${
+                                    activeStats.finalScore >= (Number(examConfig.kkm) || 75)
+                                      ? 'bg-emerald-100 text-emerald-800'
+                                      : 'bg-rose-100 text-rose-800'
+                                  }`}
+                                >
+                                  {activeStats.finalScore >= (Number(examConfig.kkm) || 75)
+                                    ? `TUNTAS (KKM ${examConfig.kkm})`
+                                    : `REMEDIAL (< KKM ${examConfig.kkm})`}
+                                </span>
+                              </div>
                             </div>
 
                             {masterStudents.length > 0 && (
