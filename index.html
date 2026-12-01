@@ -1062,6 +1062,10 @@ function jsonResponse_(obj) {
       const [zoomLevel, setZoomLevel] = useState(1);
       const [rotation, setRotation] = useState(0);
       const [showPhotoMobile, setShowPhotoMobile] = useState(true);
+      const [isCropping, setIsCropping] = useState(false);
+      const [cropBox, setCropBox] = useState({ x: 8, y: 8, w: 84, h: 84 });
+      const cropDragRef = useRef(null);
+      const cropImgRef = useRef(null);
       const [editingRecordId, setEditingRecordId] = useState(null);
       const [searchQuery, setSearchQuery] = useState('');
 
@@ -1754,6 +1758,145 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
         }
       };
 
+      const startCropDrag = (e, mode) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        const rect = cropImgRef.current?.getBoundingClientRect();
+        if (!rect || !rect.width || !rect.height) return;
+        cropDragRef.current = {
+          mode,
+          startX: clientX,
+          startY: clientY,
+          rectW: rect.width,
+          rectH: rect.height,
+          initBox: { ...cropBox },
+        };
+      };
+
+      useEffect(() => {
+        if (!isCropping) return;
+        const handleMove = (e) => {
+          const d = cropDragRef.current;
+          if (!d) return;
+          if (e.cancelable) e.preventDefault();
+          const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+          const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+          const dxPct = ((clientX - d.startX) / d.rectW) * 100;
+          const dyPct = ((clientY - d.startY) / d.rectH) * 100;
+          const b = d.initBox;
+          const MIN_SIZE = 15;
+
+          let { x, y, w, h } = b;
+          if (d.mode === 'move') {
+            x = Math.max(0, Math.min(100 - w, b.x + dxPct));
+            y = Math.max(0, Math.min(100 - h, b.y + dyPct));
+          } else {
+            if (d.mode.includes('w')) {
+              const maxX = b.x + b.w - MIN_SIZE;
+              const newX = Math.max(0, Math.min(maxX, b.x + dxPct));
+              w = b.w + (b.x - newX);
+              x = newX;
+            }
+            if (d.mode.includes('e')) {
+              w = Math.max(MIN_SIZE, Math.min(100 - b.x, b.w + dxPct));
+            }
+            if (d.mode.includes('n')) {
+              const maxY = b.y + b.h - MIN_SIZE;
+              const newY = Math.max(0, Math.min(maxY, b.y + dyPct));
+              h = b.h + (b.y - newY);
+              y = newY;
+            }
+            if (d.mode.includes('s')) {
+              h = Math.max(MIN_SIZE, Math.min(100 - b.y, b.h + dyPct));
+            }
+          }
+          setCropBox({ x, y, w, h });
+        };
+
+        const handleEnd = () => {
+          cropDragRef.current = null;
+        };
+
+        window.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleEnd);
+        window.addEventListener('touchmove', handleMove, { passive: false });
+        window.addEventListener('touchend', handleEnd);
+        return () => {
+          window.removeEventListener('mousemove', handleMove);
+          window.removeEventListener('mouseup', handleEnd);
+          window.removeEventListener('touchmove', handleMove);
+          window.removeEventListener('touchend', handleEnd);
+        };
+      }, [isCropping]);
+
+      const applyManualCrop = async (item, autoRescan = false) => {
+        if (!item || !item.imageUrl) return;
+        try {
+          const img = await new Promise((resolve, reject) => {
+            const imageObj = new Image();
+            imageObj.onload = () => resolve(imageObj);
+            imageObj.onerror = reject;
+            imageObj.src = item.imageUrl;
+          });
+
+          const sx = Math.round((cropBox.x / 100) * img.width);
+          const sy = Math.round((cropBox.y / 100) * img.height);
+          const sw = Math.max(20, Math.round((cropBox.w / 100) * img.width));
+          const sh = Math.max(20, Math.round((cropBox.h / 100) * img.height));
+
+          const MAX_DIM = 1280;
+          let targetW = sw;
+          let targetH = sh;
+          if (targetW > MAX_DIM || targetH > MAX_DIM) {
+            if (targetH >= targetW) {
+              targetW = Math.round((targetW * MAX_DIM) / targetH);
+              targetH = MAX_DIM;
+            } else {
+              targetH = Math.round((targetH * MAX_DIM) / targetW);
+              targetW = MAX_DIM;
+            }
+          }
+
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, sx, sy, sw, sh, 0, 0, targetW, targetH);
+
+          const croppedDataUrl = canvas.toDataURL('image/jpeg', 0.88);
+          const croppedBase64 = croppedDataUrl.split(',')[1];
+
+          setScanQueue((prev) =>
+            prev.map((q) =>
+              q.id === item.id
+                ? {
+                    ...q,
+                    imageUrl: croppedDataUrl,
+                    base64: croppedBase64,
+                    mimeType: 'image/jpeg',
+                    status: autoRescan ? 'queued' : q.status,
+                    errorMsg: autoRescan ? '' : q.errorMsg,
+                  }
+                : q
+            )
+          );
+
+          setIsCropping(false);
+          setCropBox({ x: 8, y: 8, w: 84, h: 84 });
+          setZoomLevel(1);
+          setRotation(0);
+          showToast(
+            autoRescan
+              ? 'Foto dipotong & masuk antrean scan ulang...'
+              : 'Foto berhasil di-crop!'
+          );
+        } catch (err) {
+          showToast('Gagal memotong gambar.', 'error');
+        }
+      };
+
       const handleRescanQueueItem = async (item, rotateDegFirst = 0) => {
         if (!item) return;
         let currentUrl = item.imageUrl;
@@ -1862,6 +2005,11 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
           setSelectedScanId(null);
         }
       }, [scanQueue, selectedScanId]);
+
+      useEffect(() => {
+        setIsCropping(false);
+        setCropBox({ x: 8, y: 8, w: 84, h: 84 });
+      }, [selectedScanId]);
 
       const calculateScoreDetails = (answersArray, essayScoreInput = 0) => {
         let correct = 0;
@@ -3700,16 +3848,118 @@ const downloadCSV = () => {
                       </div>
 
                       {showPhotoMobile && (
-                        <div className="p-3 bg-slate-900/5 max-h-[55vh] lg:max-h-[72vh] overflow-auto flex items-start justify-center">
+                        <div className="relative p-3 bg-slate-900/5 max-h-[55vh] lg:max-h-[72vh] overflow-auto flex items-start justify-center">
                           {activeScanItem.isDemo ? (
                             <DemoSheetPreview activeOptions={activeOptions} />
                           ) : activeScanItem.imageUrl ? (
-                            <img
-                              src={activeScanItem.imageUrl}
-                              alt="Foto Lembar Jawaban"
-                              style={{ transform: `scale(${zoomLevel}) rotate(${rotation}deg)`, transformOrigin: 'top center' }}
-                              className="rounded-xl shadow-xs transition-transform duration-200 max-w-full h-auto"
-                            />
+                            <div className="relative inline-block max-w-full">
+                              <img
+                                ref={cropImgRef}
+                                src={activeScanItem.imageUrl}
+                                alt="Foto Lembar Jawaban"
+                                style={{
+                                  transform: isCropping ? 'none' : `scale(${zoomLevel}) rotate(${rotation}deg)`,
+                                  transformOrigin: 'top center',
+                                }}
+                                className="rounded-xl shadow-xs transition-transform duration-200 max-w-full h-auto select-none block"
+                              />
+
+                              {!isCropping ? (
+                                <button
+                                  type="button"
+                                  disabled={activeScanItem.status === 'processing'}
+                                  onClick={() => {
+                                    setZoomLevel(1);
+                                    setRotation(0);
+                                    setCropBox({ x: 8, y: 8, w: 84, h: 84 });
+                                    setIsCropping(true);
+                                  }}
+                                  title="Potong / Crop Area Lembar Jawaban"
+                                  className="absolute bottom-2.5 right-2.5 z-10 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-900 disabled:opacity-50 text-white text-xs font-bold shadow-lg backdrop-blur-xs border border-white/25"
+                                >
+                                  <LucideIcon name="crop" className="w-3.5 h-3.5 text-emerald-300" />
+                                  <span>Crop</span>
+                                </button>
+                              ) : (
+                                <>
+                                  {/* Area gelap di luar kotak crop */}
+                                  <div
+                                    style={{
+                                      position: 'absolute',
+                                      left: `${cropBox.x}%`,
+                                      top: `${cropBox.y}%`,
+                                      width: `${cropBox.w}%`,
+                                      height: `${cropBox.h}%`,
+                                      boxShadow: '0 0 0 9999px rgba(15, 23, 42, 0.58)',
+                                    }}
+                                    onMouseDown={(e) => startCropDrag(e, 'move')}
+                                    onTouchStart={(e) => startCropDrag(e, 'move')}
+                                    className="border-2 border-emerald-400 cursor-move touch-none z-10"
+                                  >
+                                    {/* Garis bantu grid 3x3 */}
+                                    <div className="w-full h-full grid grid-cols-3 grid-rows-3 pointer-events-none">
+                                      <div className="border-r border-b border-white/30" />
+                                      <div className="border-r border-b border-white/30" />
+                                      <div className="border-b border-white/30" />
+                                      <div className="border-r border-b border-white/30" />
+                                      <div className="border-r border-b border-white/30" />
+                                      <div className="border-b border-white/30" />
+                                      <div className="border-r border-white/30" />
+                                      <div className="border-r border-white/30" />
+                                      <div />
+                                    </div>
+
+                                    {/* 4 Pegangan Sudut (Corner Handles) besar agar mudah digeser jari di HP */}
+                                    <div
+                                      onMouseDown={(e) => startCropDrag(e, 'nw')}
+                                      onTouchStart={(e) => startCropDrag(e, 'nw')}
+                                      className="absolute -top-3 -left-3 w-6 h-6 bg-emerald-500 border-2 border-white rounded-full shadow-md cursor-nwse-resize touch-none"
+                                    />
+                                    <div
+                                      onMouseDown={(e) => startCropDrag(e, 'ne')}
+                                      onTouchStart={(e) => startCropDrag(e, 'ne')}
+                                      className="absolute -top-3 -right-3 w-6 h-6 bg-emerald-500 border-2 border-white rounded-full shadow-md cursor-nesw-resize touch-none"
+                                    />
+                                    <div
+                                      onMouseDown={(e) => startCropDrag(e, 'sw')}
+                                      onTouchStart={(e) => startCropDrag(e, 'sw')}
+                                      className="absolute -bottom-3 -left-3 w-6 h-6 bg-emerald-500 border-2 border-white rounded-full shadow-md cursor-nesw-resize touch-none"
+                                    />
+                                    <div
+                                      onMouseDown={(e) => startCropDrag(e, 'se')}
+                                      onTouchStart={(e) => startCropDrag(e, 'se')}
+                                      className="absolute -bottom-3 -right-3 w-6 h-6 bg-emerald-500 border-2 border-white rounded-full shadow-md cursor-nwse-resize touch-none"
+                                    />
+                                  </div>
+
+                                  {/* Tombol Aksi Crop Mengambang di Bawah Frame Foto */}
+                                  <div className="absolute bottom-2.5 inset-x-2.5 z-20 flex flex-wrap items-center justify-center gap-1.5 bg-slate-900/90 backdrop-blur-xs p-2 rounded-xl border border-white/20 shadow-xl">
+                                    <button
+                                      type="button"
+                                      onClick={() => setIsCropping(false)}
+                                      className="px-2.5 py-1.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-white text-[11px] font-bold"
+                                    >
+                                      Batal
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => applyManualCrop(activeScanItem, false)}
+                                      className="px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-900 text-[11px] font-bold"
+                                    >
+                                      Potong Saja
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => applyManualCrop(activeScanItem, true)}
+                                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold shadow-xs"
+                                    >
+                                      <LucideIcon name="check" className="w-3.5 h-3.5" />
+                                      <span>Potong &amp; Scan Ulang</span>
+                                    </button>
+                                  </div>
+                                </>
+                              )}
+                            </div>
                           ) : (
                             <div className="py-12 px-4 text-center text-xs text-slate-500">
                               Mode Edit Data Tersimpan (Foto telah dibersihkan dari memori HP).
