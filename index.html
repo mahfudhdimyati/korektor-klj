@@ -1455,13 +1455,93 @@ function jsonResponse_(obj) {
         showToast('Semua kunci jawaban telah dikosongkan.', 'info');
       };
 
+      const enhanceAndSharpenDocument = (canvas, ctx) => {
+        const w = canvas.width;
+        const h = canvas.height;
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const data = imgData.data;
+
+        // 1. Konversi ke Grayscale & hitung rentang kontras (Auto-Levels)
+        const gray = new Uint8Array(w * h);
+        let minLum = 255;
+        let maxLum = 0;
+
+        for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+          const lum = (data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114) | 0;
+          gray[p] = lum;
+          if (lum < minLum) minLum = lum;
+          if (lum > maxLum) maxLum = lum;
+        }
+
+        // Normalisasi kontras agar kertas kusam jadi putih bersih & tinta makin pekat
+        const range = Math.max(1, maxLum - minLum);
+        const stretched = new Uint8Array(w * h);
+        for (let p = 0; p < gray.length; p++) {
+          let val = ((gray[p] - minLum) * 255) / range;
+          val = (val - 128) * 1.25 + 135;
+          stretched[p] = val < 0 ? 0 : val > 255 ? 255 : val;
+        }
+
+        // 2. Hitung skor ketajaman (Laplacian variance) untuk deteksi buram
+        let edgeSum = 0;
+        let edgeSqSum = 0;
+        let sampleCount = 0;
+        for (let y = 2; y < h - 2; y += 2) {
+          for (let x = 2; x < w - 2; x += 2) {
+            const idx = y * w + x;
+            const lap =
+              4 * stretched[idx] -
+              stretched[idx - 1] -
+              stretched[idx + 1] -
+              stretched[idx - w] -
+              stretched[idx + w];
+            edgeSum += lap;
+            edgeSqSum += lap * lap;
+            sampleCount++;
+          }
+        }
+        const meanEdge = edgeSum / Math.max(1, sampleCount);
+        const blurVariance = edgeSqSum / Math.max(1, sampleCount) - meanEdge * meanEdge;
+
+        // 3. Terapkan Unsharp Mask (Penajaman Tepi)
+        const amount = 0.55;
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const idx = y * w + x;
+            const blurNeighbor =
+              (stretched[idx - w - 1] +
+                stretched[idx - w] +
+                stretched[idx - w + 1] +
+                stretched[idx - 1] +
+                stretched[idx] +
+                stretched[idx + 1] +
+                stretched[idx + w - 1] +
+                stretched[idx + w] +
+                stretched[idx + w + 1]) /
+              9;
+
+            let sharpVal = stretched[idx] + amount * (stretched[idx] - blurNeighbor);
+            sharpVal = sharpVal < 0 ? 0 : sharpVal > 255 ? 255 : sharpVal;
+
+            const outIdx = idx * 4;
+            data[outIdx] = sharpVal;
+            data[outIdx + 1] = sharpVal;
+            data[outIdx + 2] = sharpVal;
+            data[outIdx + 3] = 255;
+          }
+        }
+
+        ctx.putImageData(imgData, 0, 0);
+        return { isBlurry: blurVariance < 140, blurScore: Math.round(blurVariance) };
+      };
+
       const compressImageForQueue = (file) =>
         new Promise((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = (event) => {
             const img = new Image();
             img.onload = () => {
-              const MAX_DIM = 1280;
+              const MAX_DIM = 1440;
               let targetW = img.width;
               let targetH = img.height;
               if (targetH > MAX_DIM || targetW > MAX_DIM) {
@@ -1478,9 +1558,13 @@ function jsonResponse_(obj) {
               canvas.height = targetH;
               const ctx = canvas.getContext('2d');
               ctx.drawImage(img, 0, 0, targetW, targetH);
-              const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+
+              // Jalankan penjernihan otomatis sebelum dikompresi
+              const { isBlurry } = enhanceAndSharpenDocument(canvas, ctx);
+
+              const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
               const base64 = dataUrl.split(',')[1];
-              resolve({ base64, dataUrl, mimeType: 'image/jpeg' });
+              resolve({ base64, dataUrl, mimeType: 'image/jpeg', isBlurry });
             };
             img.onerror = reject;
             img.src = event.target.result;
@@ -1673,9 +1757,11 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
         }
 
         const newQueueItems = [];
+        let blurryCount = 0;
         for (let i = 0; i < files.length; i++) {
           const file = files[i];
-          const { base64, dataUrl, mimeType } = await compressImageForQueue(file);
+          const { base64, dataUrl, mimeType, isBlurry } = await compressImageForQueue(file);
+          if (isBlurry) blurryCount++;
           const id = `queue_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`;
           newQueueItems.push({
             id,
@@ -1707,7 +1793,14 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
 
         if (cameraInputRef.current) cameraInputRef.current.value = '';
         if (galleryInputRef.current) galleryInputRef.current.value = '';
-        showToast(`${files.length} foto masuk antrean scan.`);
+        if (blurryCount > 0) {
+          showToast(
+            `${files.length} foto masuk antrean, namun ${blurryCount} foto terdeteksi agak buram. Periksa hasilnya setelah selesai.`,
+            'info'
+          );
+        } else {
+          showToast(`${files.length} foto dijernihkan otomatis & masuk antrean scan.`);
+        }
       };
 
       const rotateImageDataUrl = (dataUrl, degrees) =>
