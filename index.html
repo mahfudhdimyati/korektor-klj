@@ -3665,57 +3665,32 @@ const downloadCSV = () => {
                         <button
                           type="button"
                           onClick={() => setShowPhotoMobile((v) => !v)}
-                          className="flex items-center gap-1.5 text-xs font-bold text-slate-700 lg:pointer-events-none"
+                          className="flex items-center gap-1.5 text-xs font-bold text-slate-700 lg:pointer-events-none min-w-0"
                         >
-                          <span className="truncate max-w-[150px]">{activeScanItem.fileName}</span>
-                          <span className="lg:hidden inline-flex items-center gap-0.5 text-[11px] text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full">
+                          <span className="truncate max-w-[110px] sm:max-w-[150px]">{activeScanItem.fileName}</span>
+                          <span className="lg:hidden inline-flex items-center gap-0.5 text-[11px] text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-full shrink-0">
                             {showPhotoMobile ? 'Sembunyikan' : 'Lihat Foto'}
                           </span>
                         </button>
 
                         {!activeScanItem.isDemo && activeScanItem.imageUrl && showPhotoMobile && (
-                          <div className="flex flex-wrap items-center gap-1">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
-                              title="Perkecil"
-                              onClick={() => setZoomLevel((z) => Math.max(0.75, z - 0.25))}
-                              className="p-1.5 sm:p-2 rounded-lg bg-white hover:bg-slate-200 text-slate-700 border border-slate-200"
-                            >
-                              <LucideIcon name="zoom-out" className="w-3.5 h-3.5" />
-                            </button>
-                            <span className="text-[11px] font-bold px-1 text-slate-600">{Math.round(zoomLevel * 100)}%</span>
-                            <button
-                              type="button"
-                              title="Perbesar"
-                              onClick={() => setZoomLevel((z) => Math.min(2.5, z + 0.25))}
-                              className="p-1.5 sm:p-2 rounded-lg bg-white hover:bg-slate-200 text-slate-700 border border-slate-200"
-                            >
-                              <LucideIcon name="zoom-in" className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              title="Putar Gambar 90° ke Kiri"
-                              disabled={activeScanItem.status === 'processing'}
-                              onClick={() => handleRotateQueueItem(activeScanItem, -90)}
-                              className="p-1.5 sm:p-2 rounded-lg bg-white hover:bg-slate-200 disabled:opacity-50 text-slate-700 border border-slate-200"
-                            >
-                              <LucideIcon name="rotate-ccw" className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              title="Putar Gambar 90° ke Kanan"
+                              title="Putar Gambar 90°"
                               disabled={activeScanItem.status === 'processing'}
                               onClick={() => handleRotateQueueItem(activeScanItem, 90)}
-                              className="p-1.5 sm:p-2 rounded-lg bg-white hover:bg-slate-200 disabled:opacity-50 text-slate-700 border border-slate-200"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-200 disabled:opacity-50 text-slate-700 border border-slate-300 text-[11px] font-bold whitespace-nowrap"
                             >
                               <LucideIcon name="rotate-cw" className="w-3.5 h-3.5" />
+                              <span>90°</span>
                             </button>
                             <button
                               type="button"
                               title="Scan Ulang Lembar Ini dengan AI"
                               disabled={activeScanItem.status === 'processing' || activeScanItem.status === 'queued'}
                               onClick={() => handleRescanQueueItem(activeScanItem, 0)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:py-2 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-[11px] font-bold shadow-2xs"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 disabled:opacity-50 text-white text-[11px] font-bold shadow-2xs whitespace-nowrap"
                             >
                               <LucideIcon name="refresh-cw" className="w-3.5 h-3.5" />
                               <span>Scan Ulang</span>
