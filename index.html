@@ -1226,6 +1226,28 @@ function jsonResponse_(obj) {
         showToast(`Selamat datang, ${cleanName} (${cleanSchool})!`);
       };
 
+      const handleRecalculateAllRecords = () => {
+        if (studentRecords.length === 0) {
+          showToast('Belum ada data siswa di Rekap untuk dihitung ulang.', 'info');
+          return;
+        }
+        setStudentRecords((prev) =>
+          prev.map((rec) => {
+            const stats = calculateScoreDetails(rec.jawaban, rec.essayScore);
+            return {
+              ...rec,
+              correct: stats.correct,
+              wrong: stats.wrong,
+              empty: stats.empty,
+              pgScore: stats.pgScore,
+              essayScore: stats.essayScore,
+              finalScore: stats.finalScore,
+            };
+          })
+        );
+        showToast(`Berhasil menghitung ulang nilai ${studentRecords.length} siswa di Rekap!`);
+      };
+
       const handleAddClassMapelPreset = async () => {
         const kls = (examConfig.classInfo || '').trim().toUpperCase();
         const mpl = (examConfig.subjectName || '').trim().toUpperCase();
@@ -2456,6 +2478,18 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
         return Array.from(setM).sort();
       }, [studentRecords, examConfig.subjectName]);
 
+      useEffect(() => {
+        if (selectedFilterKelas !== 'ALL' && !availableKelasList.includes(selectedFilterKelas)) {
+          setSelectedFilterKelas('ALL');
+        }
+      }, [availableKelasList, selectedFilterKelas]);
+
+      useEffect(() => {
+        if (selectedFilterMapel !== 'ALL' && !availableMapelList.includes(selectedFilterMapel)) {
+          setSelectedFilterMapel('ALL');
+        }
+      }, [availableMapelList, selectedFilterMapel]);
+
       const targetRecordsForAnalysis = useMemo(() => {
         return studentRecords.filter((r) => {
           const k = String(r.kelas || '').trim().toUpperCase();
@@ -3581,10 +3615,10 @@ const downloadCSV = () => {
                         <button
                           type="button"
                           onClick={handleAddClassMapelPreset}
-                          title="Simpan Kelas & Mapel ke Daftar & Dropdown Sheet"
+                          title="Simpan Paket Kelas, Mapel, KKM, Bobot & Kunci Jawaban"
                           className="px-3 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold shrink-0"
                         >
-                          + Sheet
+                          + Simpan
                         </button>
                       </div>
                     </div>
@@ -3747,7 +3781,18 @@ const downloadCSV = () => {
                       </p>
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {studentRecords.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleRecalculateAllRecords}
+                          title="Hitung ulang skor PG, nilai akhir, dan status Tuntas/Remedial seluruh siswa di Rekap sesuai kunci & bobot aktif"
+                          className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-xs"
+                        >
+                          <LucideIcon name="calculator" className="w-4 h-4" />
+                          <span>Hitung Ulang Semua Nilai di Rekap ({studentRecords.length})</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={fillSampleKey}
@@ -3849,6 +3894,29 @@ const downloadCSV = () => {
 
             {activeTab === 'scan' && (
               <div className="space-y-4 sm:space-y-5">
+                {filledKeysCount < Number(examConfig.totalQuestions) && (
+                  <div className="bg-amber-50 border border-amber-300 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5">
+                      <LucideIcon name="alert-triangle" className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+                      <div className="text-xs text-amber-900">
+                        <div className="font-bold">
+                          Perhatian: Kunci Jawaban Belum Lengkap ({filledKeysCount}/{examConfig.totalQuestions} terisi)
+                        </div>
+                        <p className="text-amber-800 mt-0.5">
+                          Lengkapi seluruh kunci jawaban untuk paket <strong>{examConfig.classInfo} • {examConfig.subjectName}</strong> agar nilai PG tidak otomatis terhitung 0.
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('settings')}
+                      className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold shrink-0 self-start sm:self-center"
+                    >
+                      Isi Kunci Sekarang
+                    </button>
+                  </div>
+                )}
+
                 <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5">
                   <input
                     ref={cameraInputRef}
@@ -4455,6 +4523,24 @@ const downloadCSV = () => {
                               </div>
                             </div>
 
+                            {filledKeysCount < Number(examConfig.totalQuestions) && (
+                              <div className="mt-3 bg-amber-50 border border-amber-300 rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs text-amber-900">
+                                <div className="flex items-center gap-2">
+                                  <LucideIcon name="alert-triangle" className="w-4 h-4 text-amber-600 shrink-0" />
+                                  <span>
+                                    Kunci jawaban baru terisi <strong>{filledKeysCount}/{examConfig.totalQuestions}</strong> nomor.
+                                  </span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => setActiveTab('settings')}
+                                  className="underline font-bold text-amber-800 hover:text-amber-950 shrink-0"
+                                >
+                                  Lengkapi Kunci
+                                </button>
+                              </div>
+                            )}
+
                             <button
                               type="button"
                               onClick={saveActiveScanToRecap}
@@ -4619,7 +4705,18 @@ const downloadCSV = () => {
                       Kelas {examConfig.classInfo} • {examConfig.subjectName} • KKM {examConfig.kkm}
                     </p>
                   </div>
-                  <div className="grid grid-cols-2 sm:flex items-center gap-2">
+                  <div className="grid grid-cols-2 sm:flex flex-wrap items-center gap-2">
+                    {studentRecords.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleRecalculateAllRecords}
+                        title="Hitung ulang skor PG, nilai akhir, dan status Tuntas/Remedial seluruh siswa sesuai kunci & bobot aktif"
+                        className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-3 rounded-xl text-xs sm:text-sm font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-xs"
+                      >
+                        <LucideIcon name="calculator" className="w-4 h-4 shrink-0" />
+                        <span>Hitung Ulang Nilai</span>
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={downloadCSV}
