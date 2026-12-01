@@ -790,7 +790,17 @@ function jsonResponse_(obj) {
           const saved = localStorage.getItem('ljk_class_mapel_presets_v1');
           if (saved) return JSON.parse(saved);
         } catch {}
-        return [{ classInfo: 'VIII', subjectName: 'INFORMATIKA', kkm: 75 }];
+        return [{
+          classInfo: 'VIII',
+          subjectName: 'INFORMATIKA',
+          kkm: 75,
+          optionCount: 4,
+          totalQuestions: 45,
+          pgMaxScore: 70,
+          useEssay: true,
+          essayMaxScore: 30,
+          answerKey: SAMPLE_KEY_STRING.split('').slice(0, 45),
+        }];
       });
 
       const activeOptions = useMemo(() => {
@@ -982,6 +992,26 @@ function jsonResponse_(obj) {
       useEffect(() => {
         try {
           localStorage.setItem('ljk_github_config_v1', JSON.stringify(examConfig));
+          const kls = (examConfig.classInfo || '').trim().toUpperCase();
+          const mpl = (examConfig.subjectName || '').trim().toUpperCase();
+          if (kls && mpl) {
+            setSavedClassMapels((prev) =>
+              prev.map((item) =>
+                item.classInfo === kls && item.subjectName === mpl
+                  ? {
+                      ...item,
+                      kkm: examConfig.kkm,
+                      optionCount: Number(examConfig.optionCount) || 4,
+                      totalQuestions: Number(examConfig.totalQuestions) || examConfig.answerKey.length || 45,
+                      pgMaxScore: examConfig.pgMaxScore,
+                      useEssay: Boolean(examConfig.useEssay),
+                      essayMaxScore: examConfig.essayMaxScore,
+                      answerKey: [...(examConfig.answerKey || [])],
+                    }
+                  : item
+              )
+            );
+          }
           calculateStorageKB();
         } catch (e) {
           console.error(e);
@@ -1206,14 +1236,26 @@ function jsonResponse_(obj) {
           return;
         }
 
+        const presetData = {
+          classInfo: kls,
+          subjectName: mpl,
+          kkm: kkmVal,
+          optionCount: Number(examConfig.optionCount) || 4,
+          totalQuestions: Number(examConfig.totalQuestions) || examConfig.answerKey.length || 45,
+          pgMaxScore: examConfig.pgMaxScore,
+          useEssay: Boolean(examConfig.useEssay),
+          essayMaxScore: examConfig.essayMaxScore,
+          answerKey: [...(examConfig.answerKey || [])],
+        };
+
         setSavedClassMapels((prev) => {
           const exists = prev.some((item) => item.classInfo === kls && item.subjectName === mpl);
           if (exists) {
             return prev.map((item) =>
-              item.classInfo === kls && item.subjectName === mpl ? { ...item, kkm: kkmVal } : item
+              item.classInfo === kls && item.subjectName === mpl ? presetData : item
             );
           }
-          return [{ classInfo: kls, subjectName: mpl, kkm: kkmVal }, ...prev];
+          return [presetData, ...prev];
         });
 
         if (sheetWebhookUrl.trim()) {
@@ -1422,10 +1464,15 @@ function jsonResponse_(obj) {
       };
 
       const handleBulkKeyInput = (text) => {
-        const regex = Number(examConfig.optionCount) === 5 ? /[^A-E]/g : /[^A-D]/g;
+        const validSet = Number(examConfig.optionCount) === 5 ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'B', 'C', 'D'];
+        const regex = Number(examConfig.optionCount) === 5 ? /[^A-E\-]/g : /[^A-D\-]/g;
         const cleaned = text.toUpperCase().replace(regex, '');
         setExamConfig((prev) => {
-          const updatedKey = Array.from({ length: prev.totalQuestions }, (_, i) => cleaned[i] || '');
+          const len = Number(prev.totalQuestions) || prev.answerKey.length || 45;
+          const updatedKey = Array.from({ length: len }, (_, i) => {
+            const ch = cleaned[i] || '';
+            return validSet.includes(ch) ? ch : '';
+          });
           return { ...prev, answerKey: updatedKey };
         });
       };
@@ -2110,11 +2157,14 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
         let wrong = 0;
         let empty = 0;
         let doubtful = 0;
+        const totalQ = Number(examConfig.totalQuestions) || examConfig.answerKey.length || 1;
 
-        for (let i = 0; i < examConfig.totalQuestions; i++) {
-          const key = examConfig.answerKey[i] || '';
+        for (let i = 0; i < totalQ; i++) {
+          const rawKey = (examConfig.answerKey[i] || '').trim().toUpperCase();
+          const key = activeOptions.includes(rawKey) ? rawKey : '';
           const ansObj = answersArray?.[i];
-          const choice = ansObj?.pilih || null;
+          const rawChoice = ansObj?.pilih ? String(ansObj.pilih).trim().toUpperCase() : null;
+          const choice = rawChoice && activeOptions.includes(rawChoice) ? rawChoice : null;
 
           if (ansObj?.status === 'ragu') doubtful++;
 
@@ -2126,8 +2176,6 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
             wrong++;
           }
         }
-
-        const totalQ = Number(examConfig.totalQuestions) || 1;
         const pgMax = examConfig.pgMaxScore === '' || examConfig.pgMaxScore === undefined || examConfig.pgMaxScore === null
           ? 0
           : Number(examConfig.pgMaxScore);
@@ -3459,13 +3507,30 @@ const downloadCSV = () => {
                               key={idx}
                               type="button"
                               onClick={() => {
-                                setExamConfig((prev) => ({
-                                  ...prev,
-                                  classInfo: item.classInfo,
-                                  subjectName: item.subjectName,
-                                  kkm: item.kkm || 75,
-                                }));
-                                showToast(`Aktif: Kelas ${item.classInfo} - ${item.subjectName}`);
+                                setExamConfig((prev) => {
+                                  const nextTotal = Number(item.totalQuestions) || Number(prev.totalQuestions) || 45;
+                                  const nextOpt = Number(item.optionCount) || Number(prev.optionCount) || 4;
+                                  const validOpts = nextOpt === 5 ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'B', 'C', 'D'];
+                                  const restoredKey = Array.isArray(item.answerKey)
+                                    ? Array.from({ length: nextTotal }, (_, i) => {
+                                        const k = item.answerKey[i] || '';
+                                        return validOpts.includes(k) ? k : '';
+                                      })
+                                    : prev.answerKey;
+                                  return {
+                                    ...prev,
+                                    classInfo: item.classInfo,
+                                    subjectName: item.subjectName,
+                                    kkm: item.kkm || 75,
+                                    optionCount: nextOpt,
+                                    totalQuestions: nextTotal,
+                                    pgMaxScore: item.pgMaxScore !== undefined ? item.pgMaxScore : prev.pgMaxScore,
+                                    useEssay: item.useEssay !== undefined ? item.useEssay : prev.useEssay,
+                                    essayMaxScore: item.essayMaxScore !== undefined ? item.essayMaxScore : prev.essayMaxScore,
+                                    answerKey: restoredKey,
+                                  };
+                                });
+                                showToast(`Aktif: Kelas ${item.classInfo} - ${item.subjectName} (Kunci & bobot dimuat)`);
                               }}
                               className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
                                 isCurrent
@@ -3528,7 +3593,16 @@ const downloadCSV = () => {
                       <label className="block text-xs font-bold text-slate-600 mb-1">Format Opsi LJK</label>
                       <select
                         value={examConfig.optionCount || 4}
-                        onChange={(e) => setExamConfig((prev) => ({ ...prev, optionCount: Number(e.target.value) }))}
+                        onChange={(e) => {
+                          const nextOpt = Number(e.target.value);
+                          setExamConfig((prev) => ({
+                            ...prev,
+                            optionCount: nextOpt,
+                            answerKey: nextOpt === 4
+                              ? prev.answerKey.map((k) => (k === 'E' ? '' : k))
+                              : prev.answerKey,
+                          }));
+                        }}
                         className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       >
                         <option value={4}>4 Opsi: A – D (MTs / SMP)</option>
@@ -3694,14 +3768,33 @@ const downloadCSV = () => {
                   </div>
 
                   <div className="mb-5 bg-emerald-50/70 border border-emerald-200 rounded-xl p-3.5">
-                    <label className="block text-xs font-bold text-emerald-900 mb-1.5">
-                      Ketik Cepat Kunci Jawaban ({activeOptions.join('')}):
-                    </label>
+                    <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
+                      <label className="block text-xs font-bold text-emerald-900">
+                        Ketik Cepat Kunci Jawaban ({activeOptions.join('')}, gunakan &quot;-&quot; jika ada nomor kosong):
+                      </label>
+                      <span className="text-[11px] font-mono font-bold text-emerald-700">
+                        {filledKeysCount}/{Number(examConfig.totalQuestions) || examConfig.answerKey.length} terisi
+                      </span>
+                    </div>
                     <input
                       type="text"
-                      value={examConfig.answerKey.join('')}
+                      value={(() => {
+                        const arr = examConfig.answerKey || [];
+                        let lastFilled = -1;
+                        for (let i = arr.length - 1; i >= 0; i--) {
+                          if (activeOptions.includes(arr[i])) {
+                            lastFilled = i;
+                            break;
+                          }
+                        }
+                        if (lastFilled === -1) return '';
+                        return arr
+                          .slice(0, lastFilled + 1)
+                          .map((k) => (activeOptions.includes(k) ? k : '-'))
+                          .join('');
+                      })()}
                       onChange={(e) => handleBulkKeyInput(e.target.value)}
-                      placeholder="Ketik deretan huruf kunci jawaban di sini..."
+                      placeholder="Ketik deretan huruf kunci jawaban di sini (contoh: BACAB...)..."
                       className="w-full px-3.5 py-3 rounded-xl border border-emerald-300 bg-white font-mono text-sm sm:text-base tracking-widest uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
