@@ -299,11 +299,16 @@
     <section id="tab-hasil" class="tab-content space-y-4">
       <!-- Bar Pemilih Siswa Jika Ada Beberapa Hasil dari Antrean Paralel -->
       <div id="hasilBatchBar" class="hidden bg-white rounded-2xl p-3 shadow-sm border border-slate-200 space-y-2">
-        <div class="flex items-center justify-between">
+        <div class="flex items-center justify-between gap-2">
           <span class="text-xs font-bold text-slate-700">Hasil Terkoreksi (<span id="hasilBatchCount">0</span> Siswa)</span>
-          <button onclick="simpanSemuaBatchKeRekap()" class="text-[11px] bg-blue-600 hover:bg-blue-700 text-white font-semibold px-2.5 py-1 rounded-lg">
-            Simpan Semua ke Rekap
-          </button>
+          <div class="flex items-center gap-1.5">
+            <button onclick="simpanSemuaBatchKeRekap()" class="text-[11px] bg-blue-600 hover:bg-blue-700 text-white font-semibold px-2.5 py-1 rounded-lg">
+              Simpan Semua ke Rekap
+            </button>
+            <button onclick="bersihkanDaftarBatchSementara()" class="text-[11px] bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold px-2 py-1 rounded-lg" title="Bersihkan daftar sementara">
+              Bersihkan
+            </button>
+          </div>
         </div>
         <div id="hasilBatchPills" class="flex gap-1.5 overflow-x-auto pb-1"></div>
       </div>
@@ -626,6 +631,145 @@
       return val;
     }
 
+    // --- PENYIMPANAN ANTI-HILANG (INDEXEDDB UNTUK FOTO & ANTREAN + LOCALSTORAGE UNTUK HASIL) ---
+    const KP_DB_NAME = 'KoreksiPintarDB_v1';
+    const KP_DB_STORE = 'state_store';
+    let _kpDbPromise = null;
+
+    function openKpDB() {
+      if (_kpDbPromise) return _kpDbPromise;
+      _kpDbPromise = new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error('IndexedDB tidak didukung'));
+          return;
+        }
+        const req = indexedDB.open(KP_DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(KP_DB_STORE)) {
+            db.createObjectStore(KP_DB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+      return _kpDbPromise;
+    }
+
+    async function dbPut(key, value) {
+      try {
+        const db = await openKpDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(KP_DB_STORE, 'readwrite');
+          tx.objectStore(KP_DB_STORE).put(value, key);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {}
+    }
+
+    async function dbGet(key) {
+      try {
+        const db = await openKpDB();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction(KP_DB_STORE, 'readonly');
+          const req = tx.objectStore(KP_DB_STORE).get(key);
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function persistCurrentPhotos() {
+      const cleanPhotos = photos.map(p => ({
+        original: p.original,
+        enhanced: p.enhanced,
+        aiEnhanced: p.aiEnhanced || null,
+        active: p.active,
+        mode: p.mode || 'enhanced',
+        enhancing: false
+      }));
+      dbPut('current_photos', cleanPhotos);
+    }
+
+    function persistDraftScanStudent() {
+      try {
+        localStorage.setItem('kp_draft_scan_nama', document.getElementById('scanNamaSiswa').value || '');
+        localStorage.setItem('kp_draft_scan_nopeserta', document.getElementById('scanNomorPeserta').value || '');
+      } catch (e) {}
+    }
+
+    function persistBackgroundJobs() {
+      dbPut('bg_jobs', backgroundJobs);
+    }
+
+    function persistCompletedBatch() {
+      try {
+        localStorage.setItem('kp_completed_batch', JSON.stringify(completedBatch));
+        localStorage.setItem('kp_active_batch_idx', String(activeBatchIndex));
+      } catch (e) {}
+    }
+
+    async function restorePersistedWorkState() {
+      // 1. Pulihkan draft nama siswa di Tab Scan
+      const draftNama = localStorage.getItem('kp_draft_scan_nama') || '';
+      const draftNo = localStorage.getItem('kp_draft_scan_nopeserta') || '';
+      if (draftNama) {
+        document.getElementById('scanNamaSiswa').value = draftNama;
+        document.getElementById('scanNomorPeserta').value = draftNo;
+        if (draftNo) {
+          const infoEl = document.getElementById('scanSelectedNoPesertaInfo');
+          infoEl.textContent = 'Terpilih: ' + draftNama + ' • No. Peserta: ' + draftNo;
+          infoEl.classList.remove('hidden');
+        }
+      }
+
+      // 2. Pulihkan foto halaman aktif di Tab Scan
+      const savedPhotos = await dbGet('current_photos');
+      if (Array.isArray(savedPhotos) && savedPhotos.length > 0) {
+        photos = savedPhotos;
+        renderPhotoQueue();
+      }
+
+      // 3. Pulihkan daftar hasil sementara di Tab 3. Hasil
+      try {
+        const savedBatch = JSON.parse(localStorage.getItem('kp_completed_batch') || '[]');
+        const savedIdx = parseInt(localStorage.getItem('kp_active_batch_idx') || '-1', 10);
+        if (Array.isArray(savedBatch) && savedBatch.length > 0) {
+          completedBatch = savedBatch;
+          activeBatchIndex = (savedIdx >= 0 && savedIdx < completedBatch.length) ? savedIdx : 0;
+          currentHasil = completedBatch[activeBatchIndex];
+          renderHasilKoreksi();
+        }
+      } catch (e) {}
+
+      // 4. Pulihkan antrean latar belakang (jika ada yang terputus saat refresh)
+      const savedJobs = await dbGet('bg_jobs');
+      if (Array.isArray(savedJobs) && savedJobs.length > 0) {
+        backgroundJobs = savedJobs.map(j => {
+          if (j.status === 'processing') {
+            return {
+              ...j,
+              status: 'interrupted',
+              errorMsg: 'Terputus saat refresh halaman'
+            };
+          }
+          return j;
+        });
+        persistBackgroundJobs();
+        renderBackgroundQueue();
+      }
+
+      const restoredPhotoCount = photos.length;
+      const restoredBatchCount = completedBatch.length;
+      const interruptedCount = backgroundJobs.filter(j => j.status === 'interrupted').length;
+      if (restoredPhotoCount > 0 || restoredBatchCount > 0 || interruptedCount > 0) {
+        showToast('Sesi dipulihkan: ' + restoredPhotoCount + ' foto, ' + restoredBatchCount + ' hasil' + (interruptedCount ? ', ' + interruptedCount + ' antrean tertunda' : ''));
+      }
+    }
+
     // --- STATE APLIKASI, PAKET MAPEL/KELAS, MASTER SISWA & ANTREAN PARALEL ---
     let photos = [];
     let currentPreviewIdx = -1;
@@ -657,6 +801,7 @@
       updateMasterSiswaUI();
       updateActiveMapelKelasBadges();
       renderRekapList();
+      restorePersistedWorkState();
       registerPWA();
 
       // Tutup kotak autocomplete saat klik di luar
@@ -1214,6 +1359,7 @@
       if (context === 'scan') {
         document.getElementById('scanNomorPeserta').value = '';
         document.getElementById('scanSelectedNoPesertaInfo').classList.add('hidden');
+        persistDraftScanStudent();
       }
 
       const pool = getFilteredStudentsByActiveClass();
@@ -1265,6 +1411,7 @@
         } else {
           infoEl.classList.add('hidden');
         }
+        persistDraftScanStudent();
       } else {
         document.getElementById('hasilNamaSiswa').value = nama;
         document.getElementById('hasilStudentSuggestions').classList.add('hidden');
@@ -1592,6 +1739,7 @@
         }
       } finally {
         item.enhancing = false;
+        persistCurrentPhotos();
         renderPhotoQueue();
         if (currentPreviewIdx === idx) {
           openPreviewModal(idx);
@@ -1615,6 +1763,7 @@
         item.mode = 'original';
         showToast('Halaman ' + (idx + 1) + ': Menampilkan Foto Asli');
       }
+      persistCurrentPhotos();
       renderPhotoQueue();
     }
 
@@ -1655,6 +1804,7 @@
         item.active = item.enhanced;
         item.mode = 'enhanced';
       }
+      persistCurrentPhotos();
       renderPhotoQueue();
       openPreviewModal(currentPreviewIdx);
     }
@@ -1680,6 +1830,7 @@
         mode: autoEnhance ? 'enhanced' : 'original',
         enhancing: false
       });
+      persistCurrentPhotos();
       renderPhotoQueue();
     }
 
@@ -1713,11 +1864,13 @@
 
     function removePhoto(idx) {
       photos.splice(idx, 1);
+      persistCurrentPhotos();
       renderPhotoQueue();
     }
 
     function clearPhotos() {
       photos = [];
+      persistCurrentPhotos();
       renderPhotoQueue();
     }
 
@@ -1831,6 +1984,7 @@
       document.getElementById('scanNomorPeserta').value = '';
       document.getElementById('scanSelectedNoPesertaInfo').classList.add('hidden');
       document.getElementById('scanStudentSuggestions').classList.add('hidden');
+      persistDraftScanStudent();
 
       const job = {
         id: jobId,
@@ -1839,11 +1993,18 @@
         noPesertaManual,
         mapel,
         kelas,
+        soalText,
+        kunciText,
+        bobotMax,
+        nomorTerakhirPG,
+        autoMap,
+        jobPhotos,
         status: 'processing',
         errorMsg: '',
         hasil: null
       };
       backgroundJobs.unshift(job);
+      persistBackgroundJobs();
       renderBackgroundQueue();
 
       if (tetapDiScan) {
@@ -1978,6 +2139,8 @@ Kembalikan HANYA JSON valid dengan format persis berikut tanpa markdown:
         job.status = 'done';
         job.label = hasilObj.nama_siswa;
         job.hasil = hasilObj;
+        // Kosongkan foto mentah di job yang sudah selesai agar memori tetap ringan
+        job.jobPhotos = [];
 
         completedBatch.push(hasilObj);
         if (activeBatchIndex === -1 || cfg.bukaHasilOtomatis) {
@@ -1988,6 +2151,8 @@ Kembalikan HANYA JSON valid dengan format persis berikut tanpa markdown:
           renderBatchSelector();
         }
 
+        persistCompletedBatch();
+        persistBackgroundJobs();
         renderBackgroundQueue();
         showToast('Selesai: ' + hasilObj.nama_siswa + ' (Skor ' + totalSkor + '/' + totalMax + ')');
 
@@ -2004,6 +2169,7 @@ Kembalikan HANYA JSON valid dengan format persis berikut tanpa markdown:
       } catch (err) {
         job.status = 'error';
         job.errorMsg = err.message;
+        persistBackgroundJobs();
         renderBackgroundQueue();
         showToast('Gagal koreksi ' + job.label + ': ' + err.message);
         sendTelemetry('KOREKSI_GAGAL', { error: err.message, jumlah_foto: jumlahFoto });
@@ -2019,10 +2185,11 @@ Kembalikan HANYA JSON valid dengan format persis berikut tanpa markdown:
       const navHasilBadge = document.getElementById('navHasilBadge');
 
       const processingCount = backgroundJobs.filter(j => j.status === 'processing').length;
+      const pendingRetryCount = backgroundJobs.filter(j => j.status === 'interrupted' || j.status === 'error').length;
       const doneCount = completedBatch.length;
 
-      if (processingCount > 0) {
-        navScanBadge.textContent = processingCount;
+      if (processingCount + pendingRetryCount > 0) {
+        navScanBadge.textContent = processingCount + pendingRetryCount;
         navScanBadge.classList.remove('hidden');
       } else {
         navScanBadge.classList.add('hidden');
@@ -2041,13 +2208,19 @@ Kembalikan HANYA JSON valid dengan format persis berikut tanpa markdown:
       }
 
       card.classList.remove('hidden');
-      countEl.textContent = processingCount > 0
-        ? (processingCount + ' diproses, ' + doneCount + ' selesai')
-        : (doneCount + ' selesai');
+      if (processingCount > 0) {
+        countEl.textContent = processingCount + ' diproses, ' + doneCount + ' selesai';
+      } else if (pendingRetryCount > 0) {
+        countEl.textContent = pendingRetryCount + ' tertunda, ' + doneCount + ' selesai';
+      } else {
+        countEl.textContent = doneCount + ' selesai';
+      }
 
       pulseDot.className = processingCount > 0
         ? 'w-2.5 h-2.5 rounded-full bg-amber-500 animate-ping'
-        : 'w-2.5 h-2.5 rounded-full bg-emerald-500';
+        : pendingRetryCount > 0
+          ? 'w-2.5 h-2.5 rounded-full bg-orange-500'
+          : 'w-2.5 h-2.5 rounded-full bg-emerald-500';
 
       list.innerHTML = backgroundJobs.map(job => {
         if (job.status === 'processing') {
@@ -2065,13 +2238,62 @@ Kembalikan HANYA JSON valid dengan format persis berikut tanpa markdown:
             </div>
           `;
         } else {
+          const canRetry = Array.isArray(job.jobPhotos) && job.jobPhotos.length > 0;
           return `
-            <div class="flex items-center justify-between bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 text-xs">
-              <span class="font-semibold text-rose-700 truncate">${job.label}: ${job.errorMsg}</span>
+            <div class="flex items-center justify-between gap-2 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 text-xs">
+              <div class="min-w-0">
+                <p class="font-bold text-rose-800 truncate">${job.label}</p>
+                <p class="text-[10px] text-rose-600 truncate">${job.errorMsg || 'Terputus'}</p>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                ${canRetry ? `<button type="button" onclick="ulangiJobLatar('${job.id}')" class="bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-bold px-2.5 py-1 rounded-lg">Ulangi</button>` : ''}
+                <button type="button" onclick="hapusJobLatar('${job.id}')" class="text-rose-600 hover:underline text-[10px] font-semibold px-1">Hapus</button>
+              </div>
             </div>
           `;
         }
       }).join('');
+    }
+
+    function ulangiJobLatar(jobId) {
+      const job = backgroundJobs.find(j => j.id === jobId);
+      if (!job || !job.jobPhotos || !job.jobPhotos.length) {
+        showToast('Foto antrean tidak tersedia');
+        return;
+      }
+      const apiKey = localStorage.getItem('kp_api_key') || '';
+      if (!apiKey) {
+        openApiModal();
+        showToast('Masukkan Gemini API Key terlebih dahulu');
+        return;
+      }
+      job.status = 'processing';
+      job.errorMsg = '';
+      persistBackgroundJobs();
+      renderBackgroundQueue();
+      showToast('Mengulangi koreksi ' + job.label + '...');
+
+      jalankanJobKoreksiAI(job, {
+        apiKey,
+        soalText: job.soalText || document.getElementById('inputSoal').value.trim(),
+        kunciText: job.kunciText || document.getElementById('inputKunci').value.trim(),
+        bobotMax: job.bobotMax || parseInt(document.getElementById('bobotPerSoal').value, 10) || 10,
+        nomorTerakhirPG: job.nomorTerakhirPG || document.getElementById('nomorTerakhirPG').value.trim(),
+        autoMap: job.autoMap !== false,
+        mapel: job.mapel || '',
+        kelas: job.kelas || '',
+        namaManual: job.namaManual || '',
+        noPesertaManual: job.noPesertaManual || '',
+        siswaKelasPool: getFilteredStudentsByActiveClass(),
+        jobPhotos: job.jobPhotos,
+        bukaHasilOtomatis: false
+      });
+    }
+
+    function hapusJobLatar(jobId) {
+      backgroundJobs = backgroundJobs.filter(j => j.id !== jobId);
+      persistBackgroundJobs();
+      renderBackgroundQueue();
     }
 
     function bukaHasilDariJob(jobId) {
@@ -2086,7 +2308,27 @@ Kembalikan HANYA JSON valid dengan format persis berikut tanpa markdown:
       if (idx < 0 || idx >= completedBatch.length) return;
       activeBatchIndex = idx;
       currentHasil = completedBatch[idx];
+      persistCompletedBatch();
       renderHasilKoreksi();
+    }
+
+    function bersihkanDaftarBatchSementara() {
+      const belum = completedBatch.filter(i => !i.savedToRekap).length;
+      const msg = belum > 0
+        ? ('Masih ada ' + belum + ' hasil yang belum disimpan ke Rekap. Tetap bersihkan daftar hasil sementara?')
+        : 'Bersihkan daftar hasil sementara di tab ini? (Data di Tab Rekap tetap aman)';
+      if (!confirm(msg)) return;
+      completedBatch = [];
+      activeBatchIndex = -1;
+      currentHasil = null;
+      backgroundJobs = backgroundJobs.filter(j => j.status !== 'done');
+      persistCompletedBatch();
+      persistBackgroundJobs();
+      renderBackgroundQueue();
+      renderBatchSelector();
+      document.getElementById('hasilContainer').classList.add('hidden');
+      document.getElementById('hasilEmpty').classList.remove('hidden');
+      showToast('Daftar hasil sementara dibersihkan');
     }
 
     function renderBatchSelector() {
@@ -2118,6 +2360,7 @@ Kembalikan HANYA JSON valid dengan format persis berikut tanpa markdown:
     function syncNamaSiswaAktif(val) {
       if (!currentHasil) return;
       currentHasil.nama_siswa = val;
+      persistCompletedBatch();
       renderBatchSelector();
       renderBackgroundQueue();
     }
@@ -2205,6 +2448,7 @@ Kembalikan HANYA JSON valid dengan format persis berikut tanpa markdown:
 
       document.getElementById('hasilNilaiAkhir').textContent = totalSkor;
       document.getElementById('hasilTotalPoin').textContent = 'Dari Skor Maksimal: ' + totalMax;
+      persistCompletedBatch();
       renderBatchSelector();
     }
 
@@ -2224,6 +2468,7 @@ Kembalikan HANYA JSON valid dengan format persis berikut tanpa markdown:
         waktu: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
       });
       localStorage.setItem('kp_rekap', JSON.stringify(rekapData));
+      persistCompletedBatch();
       renderRekapList();
       renderBatchSelector();
       showToast('Skor ' + currentHasil.nama_siswa + ' disimpan ke rekap');
@@ -2257,6 +2502,7 @@ Kembalikan HANYA JSON valid dengan format persis berikut tanpa markdown:
         });
       });
       localStorage.setItem('kp_rekap', JSON.stringify(rekapData));
+      persistCompletedBatch();
       renderRekapList();
       renderBatchSelector();
       showToast(belumDisimpan.length + ' skor siswa disimpan ke rekap');
