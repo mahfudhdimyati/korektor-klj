@@ -831,19 +831,23 @@
     function cekProfilGuru() {
       const namaGuru = localStorage.getItem('kp_nama_guru') || '';
       const namaMadrasah = localStorage.getItem('kp_nama_madrasah') || '';
+      const isLocked = localStorage.getItem('kp_welcome_locked') === 'true';
 
       document.getElementById('gateNamaGuru').value = namaGuru;
       document.getElementById('gateNamaMadrasah').value = namaMadrasah;
 
-      if (namaGuru || namaMadrasah) {
+      if ((namaGuru || namaMadrasah) && !isLocked) {
         renderProfilUI();
+        document.getElementById('welcomeGate').classList.add('hidden');
+      } else {
+        if (namaGuru || namaMadrasah) renderProfilUI();
+        document.getElementById('welcomeGate').classList.remove('hidden');
       }
-      // Selalu tampilkan Welcome Gate setiap kali aplikasi dibuka/dimuat ulang
-      document.getElementById('welcomeGate').classList.remove('hidden');
     }
 
     function kunciLayarWelcome() {
       stopCamera();
+      try { localStorage.setItem('kp_welcome_locked', 'true'); } catch (e) {}
       document.getElementById('gateNamaGuru').value = localStorage.getItem('kp_nama_guru') || '';
       document.getElementById('gateNamaMadrasah').value = localStorage.getItem('kp_nama_madrasah') || '';
       document.getElementById('welcomeGate').classList.remove('hidden');
@@ -859,6 +863,7 @@
       try {
         localStorage.setItem('kp_nama_guru', namaGuru);
         localStorage.setItem('kp_nama_madrasah', namaMadrasah);
+        localStorage.removeItem('kp_welcome_locked');
       } catch (e) {}
 
       document.getElementById('welcomeGate').classList.add('hidden');
