@@ -25,7 +25,7 @@
 <body class="bg-slate-50 text-slate-800 pb-24">
 
   <!-- LAYAR AWAL: PROFIL GURU & MADRASAH -->
-  <div id="welcomeGate" class="fixed inset-0 z-50 bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 flex items-center justify-center p-4 overflow-y-auto">
+  <div id="welcomeGate" class="fixed inset-0 z-50 hidden bg-gradient-to-br from-blue-600 via-blue-700 to-indigo-800 flex items-center justify-center p-4 overflow-y-auto">
     <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl space-y-5 my-auto">
       <div class="text-center space-y-2">
         <img src="./icon_guru_madrasah.png" onerror="this.style.display='none'" alt="Logo" class="w-16 h-16 mx-auto rounded-2xl shadow-md object-cover bg-blue-50 p-1" />
@@ -512,7 +512,7 @@
         <button onclick="closePreviewModal()" class="text-slate-400 hover:text-slate-700 text-xl font-bold px-2">&times;</button>
       </div>
 
-      <div class="flex-1 overflow-auto bg-slate-900 rounded-xl flex items-center justify-center min-h-[260px]">
+      <div class="flex-1 overflow-auto bg-slate-100 border border-slate-200 rounded-xl flex items-center justify-center min-h-[260px]">
         <img id="previewImg" src="" class="max-w-full max-h-[58vh] object-contain" />
       </div>
 
@@ -811,6 +811,10 @@
       updateActiveMapelKelasBadges();
       renderRekapList();
       restorePersistedWorkState();
+      const lastTab = localStorage.getItem('kp_active_tab');
+      if (lastTab && document.getElementById('tab-' + lastTab)) {
+        switchTab(lastTab);
+      }
       registerPWA();
 
       // Tutup kotak autocomplete saat klik di luar
@@ -836,11 +840,32 @@
       });
     });
 
-    // --- PROFIL GURU & MADRASAH ---
-    function cekProfilGuru() {
-      const namaGuru = localStorage.getItem('kp_nama_guru') || '';
-      const namaMadrasah = localStorage.getItem('kp_nama_madrasah') || '';
-      const isLocked = localStorage.getItem('kp_welcome_locked') === 'true';
+    // --- PROFIL GURU & MADRASAH (DUAL STORAGE: LOCALSTORAGE + INDEXEDDB) ---
+    async function cekProfilGuru() {
+      let namaGuru = '';
+      let namaMadrasah = '';
+      let isLocked = false;
+
+      try {
+        namaGuru = localStorage.getItem('kp_nama_guru') || '';
+        namaMadrasah = localStorage.getItem('kp_nama_madrasah') || '';
+        isLocked = localStorage.getItem('kp_welcome_locked') === 'true';
+      } catch (e) {}
+
+      // Fallback dari IndexedDB jika localStorage ter-reset saat refresh di WebView/file lokal
+      if (!namaGuru && !namaMadrasah) {
+        const dbProf = await dbGet('kp_profile_state');
+        if (dbProf && (dbProf.namaGuru || dbProf.namaMadrasah)) {
+          namaGuru = dbProf.namaGuru || '';
+          namaMadrasah = dbProf.namaMadrasah || '';
+          isLocked = Boolean(dbProf.isLocked);
+          try {
+            localStorage.setItem('kp_nama_guru', namaGuru);
+            localStorage.setItem('kp_nama_madrasah', namaMadrasah);
+            if (isLocked) localStorage.setItem('kp_welcome_locked', 'true');
+          } catch (e) {}
+        }
+      }
 
       document.getElementById('gateNamaGuru').value = namaGuru;
       document.getElementById('gateNamaMadrasah').value = namaMadrasah;
@@ -855,10 +880,12 @@
     }
 
     function kunciLayarWelcome() {
-      stopCamera();
+      const namaGuru = document.getElementById('gateNamaGuru').value.trim() || localStorage.getItem('kp_nama_guru') || '';
+      const namaMadrasah = document.getElementById('gateNamaMadrasah').value.trim() || localStorage.getItem('kp_nama_madrasah') || '';
       try { localStorage.setItem('kp_welcome_locked', 'true'); } catch (e) {}
-      document.getElementById('gateNamaGuru').value = localStorage.getItem('kp_nama_guru') || '';
-      document.getElementById('gateNamaMadrasah').value = localStorage.getItem('kp_nama_madrasah') || '';
+      dbPut('kp_profile_state', { namaGuru, namaMadrasah, isLocked: true });
+      document.getElementById('gateNamaGuru').value = namaGuru;
+      document.getElementById('gateNamaMadrasah').value = namaMadrasah;
       document.getElementById('welcomeGate').classList.remove('hidden');
       showToast('Layar terkunci. Klik Masuk untuk melanjutkan.');
     }
@@ -874,6 +901,7 @@
         localStorage.setItem('kp_nama_madrasah', namaMadrasah);
         localStorage.removeItem('kp_welcome_locked');
       } catch (e) {}
+      dbPut('kp_profile_state', { namaGuru, namaMadrasah, isLocked: false });
 
       document.getElementById('welcomeGate').classList.add('hidden');
       renderProfilUI();
@@ -1446,6 +1474,7 @@
 
     // --- NAVIGASI TAB ---
     function switchTab(tabName) {
+      try { localStorage.setItem('kp_active_tab', tabName); } catch (e) {}
       document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
       document.getElementById('tab-' + tabName).classList.add('active');
 
@@ -1910,7 +1939,7 @@
 
         return `
           <div class="rounded-xl overflow-hidden border border-slate-200 bg-slate-50 flex flex-col">
-            <div class="relative aspect-[3/4] bg-slate-900 cursor-pointer" onclick="openPreviewModal(${i})">
+            <div class="relative aspect-[3/4] bg-slate-100 cursor-pointer" onclick="openPreviewModal(${i})">
               <img src="${item.active}" class="w-full h-full object-cover" />
               <span class="absolute bottom-1 left-1 ${badgeStyle} text-[10px] font-semibold px-1.5 py-0.5 rounded">
                 Hal ${i + 1} • ${badgeText}
@@ -2698,7 +2727,14 @@ Kembalikan HANYA JSON valid dengan format persis berikut tanpa markdown:
       document.head.appendChild(link);
 
       if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker.getRegistrations().then(regs => {
+          regs.forEach(r => r.unregister());
+        }).catch(() => {});
+      }
+      if ('caches' in window) {
+        caches.keys().then(keys => {
+          keys.forEach(k => caches.delete(k));
+        }).catch(() => {});
       }
 
       window.addEventListener('beforeinstallprompt', (e) => {
