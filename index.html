@@ -207,23 +207,35 @@
         </button>
       </div>
 
-      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-2.5">
-        <label class="w-full bg-blue-600 hover:bg-blue-700 active:scale-[0.99] transition text-white font-bold py-4 px-4 rounded-2xl shadow-md cursor-pointer flex items-center justify-center gap-2.5 text-sm">
-          <svg class="w-6 h-6 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
-            <circle cx="12" cy="13" r="3.5" />
-          </svg>
-          <span>Ambil Foto Jawaban (Kamera HP)</span>
-          <input type="file" accept="image/*" onchange="handleFileUpload(event)" class="hidden" />
-        </label>
+      <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 space-y-3">
+        <!-- Input file tersembunyi untuk Kamera HP langsung & Galeri -->
+        <input id="inputCameraDirect" type="file" accept="image/*" capture="environment" onchange="handleFileUpload(event)" class="hidden" />
+        <input id="inputGalleryBatch" type="file" accept="image/*" multiple onchange="handleFileUpload(event)" class="hidden" />
 
-        <label class="w-full bg-slate-100 hover:bg-slate-200 active:scale-[0.99] transition text-slate-700 font-semibold py-2.5 px-4 rounded-xl border border-slate-200 cursor-pointer flex items-center justify-center gap-2 text-xs">
-          <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
+        <!-- Tombol Besar Langsung Buka Kamera Bawaan HP (Seperti Screenshot Referensi) -->
+        <button type="button" onclick="document.getElementById('inputCameraDirect').click()" class="w-full bg-blue-600 hover:bg-blue-700 active:scale-[0.99] transition text-white py-4 px-4 rounded-2xl shadow-md flex items-center gap-3.5 text-left cursor-pointer">
+          <div class="w-11 h-11 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+            <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z" />
+              <circle cx="12" cy="13" r="3.5" />
+            </svg>
+          </div>
+          <div class="min-w-0 flex-1">
+            <div class="font-bold text-sm sm:text-base leading-tight">Jepret ke Antrean (Kamera HP)</div>
+            <div id="scanBtnSublabel" class="text-[11px] text-blue-100 mt-0.5 truncate">Mode Uraian • Langsung Buka Kamera</div>
+          </div>
+        </button>
+
+        <!-- Tombol Batch dari Galeri -->
+        <button type="button" onclick="document.getElementById('inputGalleryBatch').click()" class="w-full bg-slate-50 hover:bg-slate-100 active:scale-[0.99] transition text-slate-700 py-3 px-4 rounded-2xl border border-slate-200 flex items-center justify-center gap-3 text-left cursor-pointer">
+          <svg class="w-5 h-5 text-blue-600 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M12 4v12m0-12L8 8m4-4l4 4" />
           </svg>
-          <span>+ Pilih Foto dari Galeri</span>
-          <input type="file" accept="image/*" multiple onchange="handleFileUpload(event)" class="hidden" />
-        </label>
+          <div>
+            <div class="font-bold text-xs sm:text-sm text-slate-800 leading-tight">Tambah Batch dari Galeri</div>
+            <div class="text-[11px] text-slate-500">Pilih 1 atau banyak foto sekaligus</div>
+          </div>
+        </button>
       </div>
 
       <!-- Antrean Multi-Foto & Input Nama Siswa Cepat (Dengan Autocomplete Master Siswa per Kelas) -->
@@ -788,9 +800,6 @@
     // Rekap Nilai: [{ nama, noPeserta, mapel, kelas, skor, maks, nilai, waktu }]
     let rekapData = JSON.parse(localStorage.getItem('kp_rekap') || '[]');
 
-    let mediaStream = null;
-    let useFrontCamera = false;
-    let torchOn = false;
     let deferredPrompt = null;
 
     // --- INISIALISASI ---
@@ -955,6 +964,11 @@
 
       // Update di Tab Scan
       document.getElementById('scanActiveMapelKelas').textContent = label;
+      const btnSub = document.getElementById('scanBtnSublabel');
+      if (btnSub) {
+        const bobot = document.getElementById('bobotPerSoal').value || '10';
+        btnSub.textContent = 'Mode Uraian • Bobot ' + bobot + '/soal';
+      }
       const siswaKelasIni = getFilteredStudentsByActiveClass();
       const filterBadge = document.getElementById('scanFilterKelasBadge');
       if (kelas) {
