@@ -93,10 +93,6 @@
     const { useState, useEffect, useMemo, useRef, useCallback } = React;
 
     // =========================================================================
-    // URL PEMANTAU PENGGUNA (GERBANG LAPISAN 2 -> TAB DAFTAR_PENGGUNA)
-    // Tempelkan URL Web App Apps Script milik Pengembang di dalam tanda kutip:
-    // =========================================================================
-    // =========================================================================
     // PENYIMPANAN ANTREAN PERMANEN (INDEXEDDB + LOCALSTORAGE FALLBACK)
     // =========================================================================
     const QUEUE_DB_NAME = 'KLJ_ScanQueue_DB';
@@ -259,7 +255,8 @@
         students: students
       });
     }
-if (action === 'get_recap') {
+
+    if (action === 'get_recap') {
       var targetKelas = (e && e.parameter && e.parameter.kelas) ? String(e.parameter.kelas).trim().toUpperCase() : '';
       var targetMapel = (e && e.parameter && e.parameter.mapel) ? String(e.parameter.mapel).trim().toUpperCase() : '';
       var masterSheet = ss.getSheetByName('MASTER_DATA');
@@ -312,6 +309,7 @@ if (action === 'get_recap') {
         records: records
       });
     }
+
     return jsonResponse_({ status: 'ok', message: 'KLJ Apps Script Web App Aktif' });
   } catch (err) {
     return jsonResponse_({ status: 'error', message: err.toString() });
@@ -520,14 +518,14 @@ function getOrCreateDashboardSheet_(ss) {
     var rekapHeaders = ['No. Peserta', 'Nama Siswa', 'Benar', 'Salah', 'Kosong', 'Skor PG', 'Uraian', 'Nilai Akhir', 'Status'];
     sheet.getRange('A7:I7').setValues([rekapHeaders]).setFontWeight('bold').setBackground('#0f766e').setFontColor('#ffffff');
     sheet.getRange('A8').setFormula(
-      '=IFERROR(QUERY(MASTER_DATA!C2:N; "SELECT E, F, G, H, I, J, K, L, N WHERE C = \'"&B4&"\' AND D = \'"&E4&"\' ORDER BY F ASC"; 0); "Belum ada data untuk Kelas & Mapel ini")'
+      '=IFERROR(QUERY(MASTER_DATA!C2:N; "SELECT E, F, G, H, I, J, K, L, N WHERE C = \\'"&B4&"\\' AND D = \\'"&E4&"\\' ORDER BY F ASC"; 0); "Belum ada data untuk Kelas & Mapel ini")'
     );
 
     sheet.getRange('K6').setValue('2. DAFTAR SISWA REMEDIAL (Nilai < KKM)').setFontWeight('bold').setFontSize(11).setFontColor('#b91c1c');
     var remHeaders = ['No. Peserta', 'Nama Siswa', 'Nilai Akhir', 'Kurang Poin'];
     sheet.getRange('K7:N7').setValues([remHeaders]).setFontWeight('bold').setBackground('#b91c1c').setFontColor('#ffffff');
     sheet.getRange('K8').setFormula(
-      '=IFERROR(QUERY(MASTER_DATA!C2:N; "SELECT E, F, L, ("&H4&" - L) WHERE C = \'"&B4&"\' AND D = \'"&E4&"\' AND L < "&H4&" ORDER BY L ASC"; 0); "Semua siswa tuntas")'
+      '=IFERROR(QUERY(MASTER_DATA!C2:N; "SELECT E, F, L, ("&H4&" - L) WHERE C = \\'"&B4&"\\' AND D = \\'"&E4&"\\' AND L < "&H4&" ORDER BY L ASC"; 0); "Semua siswa tuntas")'
     );
 
     sheet.getRange('P6').setValue('3. ANALISIS BUTIR SOAL (No. 1 - 60)').setFontWeight('bold').setFontSize(11).setFontColor('#1d4ed8');
@@ -1663,7 +1661,7 @@ ATURAN PEMBACAAN KETAT:
    - Jika ada tanda coretan/ganti jawaban lalu menandai huruf lain, pilih huruf yang bersih dan isi r = 1.
    - Jika goresan berada tepat di garis batas antara dua huruf sehingga meragukan, pilih huruf terdekat dan isi r = 1.
    - Jika kosong tidak dijawab, isi j = "" dan r = 1.${masterStudents.length > 0 ? `
-4. REFERENSI MASTER SISWA (WAJIB PILIH PERSIS DARI DAFTAR INI): Cocokkan hasil bacaan tulisan tangan Nama Siswa (n), Nomor Peserta (p), dan Kelas (k) dengan daftar resmi berikut. Jika menemukan siswa yang cocok, WAJIB keluarkan nilai n, p, dan k PERSIS SAMA seperti tertulis di daftar resmi ini (jangan mengarang ejaan baru):
+4. REFERSI MASTER SISWA (WAJIB PILIH PERSIS DARI DAFTAR INI): Cocokkan hasil bacaan tulisan tangan Nama Siswa (n), Nomor Peserta (p), dan Kelas (k) dengan daftar resmi berikut. Jika menemukan siswa yang cocok, WAJIB keluarkan nilai n, p, dan k PERSIS SAMA seperti tertulis di daftar resmi ini (jangan mengarang ejaan baru):
 ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa} | ${s.kelas}`).join('\n')}` : ''}`;
 
           let preferred = 'gemini-3.8-flash';
@@ -2668,7 +2666,8 @@ ${masterStudents.slice(0, 350).map((s) => `- ${s.nomor_peserta} | ${s.nama_siswa
           setIsSyncingSheet(false);
         }
       };
-const pullRecapFromGoogleSheet = async () => {
+
+      const pullRecapFromGoogleSheet = async () => {
         const url = sheetWebhookUrl.trim();
         if (!url) {
           setShowScriptModal(true);
@@ -2747,7 +2746,8 @@ const pullRecapFromGoogleSheet = async () => {
           setIsPullingRecap(false);
         }
       };
-const downloadCSV = () => {
+
+      const downloadCSV = () => {
         if (studentRecords.length === 0) {
           showToast('Belum ada data nilai siswa untuk diunduh.', 'error');
           return;
@@ -2927,7 +2927,7 @@ const downloadCSV = () => {
                 <div className="text-[10px] font-extrabold tracking-widest text-slate-400 uppercase mb-2">
                   TENTANG PENGEMBANG
                 </div>
-                <div className="flex items-center justify-center gap-2">
+                <div className="flex flex-wrap items-center justify-center gap-2">
                   <a
                     href="https://web.facebook.com/mahfudh.dimyati"
                     target="_blank"
@@ -2949,6 +2949,15 @@ const downloadCSV = () => {
                       <path d="M23.498 6.186a3.016 3.016 0 0 0-2.122-2.136C19.505 3.545 12 3.545 12 3.545s-7.505 0-9.377.505A3.017 3.017 0 0 0 .502 6.186C0 8.07 0 12 0 12s0 3.93.502 5.814a3.016 3.016 0 0 0 2.122 2.136c1.871.505 9.376.505 9.376.505s7.505 0 9.377-.505a3.015 3.015 0 0 0 2.122-2.136C24 15.93 24 12 24 12s0-3.93-.502-5.814zM9.545 15.568V8.432L15.818 12l-6.273 3.568z" />
                     </svg>
                     <span>YouTube</span>
+                  </a>
+                  <a
+                    href="https://saweria.co/mahfudhdimyati"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 text-xs font-bold transition-all"
+                  >
+                    <LucideIcon name="coffee" className="w-3.5 h-3.5 text-amber-600" />
+                    <span>Saweria</span>
                   </a>
                 </div>
               </div>
@@ -3374,7 +3383,7 @@ const downloadCSV = () => {
             </div>
           )}
 
-<header className="no-print bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-700 text-white shadow-md sticky top-0 z-30">
+          <header className="no-print bg-gradient-to-r from-emerald-800 via-emerald-700 to-teal-700 text-white shadow-md sticky top-0 z-30">
             <div className="max-w-7xl mx-auto px-3.5 sm:px-6 py-2.5 flex flex-col md:flex-row md:items-center justify-between gap-2.5">
               <div className="w-full md:flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
@@ -3610,7 +3619,7 @@ const downloadCSV = () => {
                           value={examConfig.subjectName}
                           onChange={(e) => setExamConfig((prev) => ({ ...prev, subjectName: e.target.value.toUpperCase() }))}
                           placeholder="Contoh: SKI / TIK"
-                          className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                          className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold uppercase focus:outline-none focus:ring-2 focus:ring-emerald-500"
                         />
                         <button
                           type="button"
@@ -3963,8 +3972,8 @@ const downloadCSV = () => {
                         <div className="text-[10px] text-slate-500 font-normal">Diproses berurutan 1 per 1</div>
                       </div>
                     </button>
-                    
                   </div>
+
                   {scanQueue.length > 0 && (
                     <div className="mt-4 pt-3.5 border-t border-slate-100">
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs mb-2">
@@ -4799,7 +4808,7 @@ const downloadCSV = () => {
                       <LucideIcon name="code" className="w-4 h-4" />
                       <span>{sheetWebhookUrl ? 'Atur URL Sheet' : 'Setup Google Sheet'}</span>
                     </button>
-<button
+                    <button
                       type="button"
                       disabled={isPullingRecap}
                       onClick={pullRecapFromGoogleSheet}
@@ -5146,77 +5155,99 @@ const downloadCSV = () => {
                       <div className="lg:col-span-6 bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5">
                         <div className="flex items-center justify-between pb-3 mb-3.5 border-b border-slate-100">
                           <div>
-                            <h3 className="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-1.5">
-                              <LucideIcon name="user-x" className="w-4 h-4 text-rose-600" />
+                            <h3 className="text-sm sm:text-base font-bold text-rose-800 flex items-center gap-1.5">
+                              <LucideIcon name="users" className="w-4 h-4 text-rose-600" />
                               Daftar Siswa Remedial (Nilai &lt; {examConfig.kkm})
                             </h3>
                             <p className="text-[11px] text-slate-500">
-                              Diurutkan dari nilai terendah beserta selisih poin ke KKM
+                              Diurutkan dari nilai terendah untuk pendampingan
                             </p>
                           </div>
+                          <span className="bg-rose-100 text-rose-800 text-xs font-extrabold px-2.5 py-1 rounded-full">
+                            {classAnalytics.remedialList.length} Siswa
+                          </span>
                         </div>
 
                         {classAnalytics.remedialList.length === 0 ? (
                           <div className="py-6 text-center text-xs text-emerald-700 bg-emerald-50 rounded-xl border border-emerald-200 font-semibold">
-                            Alhamdulillah! Seluruh siswa ({classAnalytics.count} peserta) sudah mencapai KKM {examConfig.kkm}.
+                            Alhamdulillah! Seluruh siswa mencapai atau melampaui KKM ({examConfig.kkm}).
                           </div>
                         ) : (
-                          <div className="divide-y divide-slate-100 border border-slate-200 rounded-xl overflow-hidden">
-                            {classAnalytics.remedialList.map((stu, idx) => (
-                              <div
-                                key={stu.id}
-                                className="flex items-center justify-between px-3.5 py-2.5 bg-white hover:bg-rose-50/40"
-                              >
-                                <div className="min-w-0 pr-2">
-                                  <div className="text-xs sm:text-sm font-bold text-slate-800 truncate">
-                                    {idx + 1}. {stu.nama_siswa}
-                                  </div>
-                                  <div className="text-[11px] text-slate-500">
-                                    Kelas {stu.kelas} • No. {stu.nomor_peserta}
-                                  </div>
-                                </div>
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <span className="text-[11px] font-bold bg-rose-100 text-rose-800 px-2 py-0.5 rounded-full">
-                                    -{stu.deficit} poin
-                                  </span>
-                                  <span className="text-sm sm:text-base font-black text-rose-600 w-12 text-right">
-                                    {stu.finalScore}
-                                  </span>
-                                </div>
-                              </div>
-                            ))}
+                          <div className="overflow-x-auto">
+                            <table className="w-full text-left border-collapse text-xs">
+                              <thead>
+                                <tr className="bg-rose-50/70 border-b border-rose-200 text-rose-900">
+                                  <th className="py-2.5 px-3 font-bold">No</th>
+                                  <th className="py-2.5 px-3 font-bold">Nama Siswa</th>
+                                  <th className="py-2.5 px-2 font-bold text-center">Kelas</th>
+                                  <th className="py-2.5 px-2 font-bold text-right">Nilai</th>
+                                  <th className="py-2.5 px-3 font-bold text-right">Kurang</th>
+                                </tr>
+                              </thead>
+                              <tbody className="divide-y divide-slate-100">
+                                {classAnalytics.remedialList.map((rem, rIdx) => (
+                                  <tr key={rem.id} className="hover:bg-rose-50/30">
+                                    <td className="py-2.5 px-3 font-semibold text-slate-500">{rIdx + 1}</td>
+                                    <td className="py-2.5 px-3 font-bold text-slate-800">{rem.nama_siswa}</td>
+                                    <td className="py-2.5 px-2 text-center text-slate-600">{rem.kelas}</td>
+                                    <td className="py-2.5 px-2 text-right font-black text-rose-600">{rem.finalScore}</td>
+                                    <td className="py-2.5 px-3 text-right font-bold text-amber-700">-{rem.deficit}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
                           </div>
                         )}
                       </div>
                     </div>
 
                     <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5">
-                      <div className="flex flex-wrap items-center justify-between gap-2 pb-3 mb-3.5 border-b border-slate-100">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 mb-4 border-b border-slate-100">
                         <div>
                           <h3 className="text-sm sm:text-base font-bold text-slate-800">
-                            Peta Daya Serap Seluruh Butir Soal (No. 1 – {examConfig.totalQuestions})
+                            Daya Serap &amp; Tingkat Kesukaran Seluruh Butir Soal (No. 1 – {examConfig.totalQuestions})
                           </h3>
                           <p className="text-[11px] text-slate-500">
-                            Hijau = Mudah (&gt;70% benar) • Kuning = Sedang (30–70%) • Merah = Sulit (&lt;30% benar)
+                            Mudah (&gt;70% benar), Sedang (30%–70% benar), Sulit (&lt;30% benar)
                           </p>
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 sm:grid-cols-5 md:grid-cols-9 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
                         {classAnalytics.allQuestionStats.map((q) => {
-                          let badgeStyle = 'bg-amber-50 border-amber-200 text-amber-900';
+                          let badgeColor = 'bg-amber-100 text-amber-800 border-amber-200';
+                          let barColor = 'bg-amber-500';
                           if (q.category === 'Mudah') {
-                            badgeStyle = 'bg-emerald-50 border-emerald-200 text-emerald-900';
+                            badgeColor = 'bg-emerald-100 text-emerald-800 border-emerald-200';
+                            barColor = 'bg-emerald-600';
                           } else if (q.category === 'Sulit') {
-                            badgeStyle = 'bg-rose-50 border-rose-300 text-rose-900';
+                            badgeColor = 'bg-rose-100 text-rose-800 border-rose-200';
+                            barColor = 'bg-rose-600';
                           }
+
                           return (
-                            <div key={q.no} className={`p-2 rounded-xl border text-center ${badgeStyle}`}>
-                              <div className="text-[11px] font-extrabold">
-                                No.{q.no} <span className="opacity-70">({q.key})</span>
+                            <div
+                              key={q.no}
+                              className="p-2.5 rounded-xl border border-slate-200 bg-slate-50/50 space-y-1.5"
+                            >
+                              <div className="flex items-center justify-between">
+                                <span className="text-xs font-black text-slate-800">
+                                  No. {q.no} <span className="text-slate-400 font-semibold">({q.key})</span>
+                                </span>
+                                <span className={`text-[10px] font-extrabold px-1.5 py-0.5 rounded-md border ${badgeColor}`}>
+                                  {q.category}
+                                </span>
                               </div>
-                              <div className="text-sm font-black mt-0.5">{q.masteryPercent}%</div>
-                              <div className="text-[9px] font-bold uppercase opacity-75">{q.category}</div>
+                              <div className="w-full h-2 bg-slate-200 rounded-full overflow-hidden">
+                                <div
+                                  className={`h-full ${barColor} rounded-full`}
+                                  style={{ width: `${q.masteryPercent}%` }}
+                                />
+                              </div>
+                              <div className="flex items-center justify-between text-[11px] text-slate-600">
+                                <span>Benar: <strong>{q.correctCount}</strong>/{classAnalytics.count}</span>
+                                <span className="font-bold">{q.masteryPercent}%</span>
+                              </div>
                             </div>
                           );
                         })}
@@ -5228,175 +5259,195 @@ const downloadCSV = () => {
             )}
 
             {activeTab === 'account' && (
-              <div className="space-y-4 sm:space-y-5">
-                <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-6">
-                  <div className="pb-4 mb-4 border-b border-slate-100">
-                    <h2 className="text-base sm:text-lg font-bold text-slate-800 flex items-center gap-2">
-                      <LucideIcon name="settings" className="w-5 h-5 text-emerald-600" />
-                      Akun Guru, Koneksi AI &amp; Google Sheets
-                    </h2>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      Pengaturan identitas pengajar, API Key Gemini, integrasi Google Sheet, dan PIN pengaman aplikasi.
+              <div className="space-y-5">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+                  <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-2">
+                        <LucideIcon name="key-round" className="w-4 h-4 text-emerald-600" />
+                        Koneksi Gemini API Key (Wajib)
+                      </h2>
+                      <a
+                        href="https://aistudio.google.com/app/apikey"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 hover:underline"
+                      >
+                        <span>Ambil API Key</span>
+                        <LucideIcon name="external-link" className="w-3.5 h-3.5" />
+                      </a>
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      Tempel API Key dari Google AI Studio. Kunci ini disimpan di perangkat Anda dan dipakai untuk memindai lembar jawaban.
                     </p>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input
+                        type="password"
+                        value={customApiKey}
+                        onChange={(e) => setCustomApiKey(e.target.value)}
+                        placeholder="Tempel AIzaSy... di sini"
+                        className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                      />
+                      <button
+                        type="button"
+                        disabled={isTestingApi}
+                        onClick={handleTestApiKey}
+                        className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-bold shrink-0"
+                      >
+                        {isTestingApi ? 'Mengecek...' : 'Tes Koneksi AI'}
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80">
-                      <div className="flex items-center justify-between mb-2">
-                        <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                          <LucideIcon name="user-check" className="w-4 h-4 text-emerald-600" />
-                          Identitas Guru &amp; Madrasah / Sekolah
-                        </label>
-                        <span className="text-[10px] font-bold bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">
-                          Aktif
-                        </span>
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mb-2.5">
-                        <input
-                          type="text"
-                          value={editTeacherName}
-                          onChange={(e) => setEditTeacherName(e.target.value)}
-                          placeholder="Nama Lengkap & Gelar Guru"
-                          className="w-full px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
-                        <input
-                          type="text"
-                          value={editSchoolName}
-                          onChange={(e) => setEditSchoolName(e.target.value)}
-                          placeholder="Nama Madrasah / Sekolah"
-                          className="w-full px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
-                      </div>
+                  <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-2">
+                        <LucideIcon name="database" className="w-4 h-4 text-teal-600" />
+                        URL Database Google Sheets
+                      </h2>
                       <button
                         type="button"
-                        onClick={handleSaveProfileEdit}
-                        className="w-full py-2.5 px-3 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all"
+                        onClick={() => setShowScriptModal(true)}
+                        className="text-xs font-bold text-teal-700 hover:underline"
                       >
-                        Simpan Perubahan Nama &amp; Madrasah
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleLogoutFull}
-                        className="mt-2 w-full py-2.5 px-3 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold transition-all flex items-center justify-center gap-1.5"
-                      >
-                        <LucideIcon name="log-out" className="w-3.5 h-3.5" />
-                        <span>Keluar Aplikasi / Ganti Guru</span>
+                        Lihat Panduan &amp; Kode Script
                       </button>
                     </div>
-
-                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80">
-                      <div className="flex items-center justify-between mb-2">
-                        <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                          <LucideIcon name="key" className="w-4 h-4 text-emerald-600" />
-                          Gemini API Key
-                        </label>
-                        {customApiKey.trim() ? (
-                          <span className="text-[10px] font-bold bg-teal-100 text-teal-800 px-2 py-0.5 rounded-full">Tersimpan</span>
-                        ) : (
-                          <span className="text-[10px] font-bold bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full">Belum Diisi</span>
-                        )}
-                      </div>
-                      <p className="text-[11px] text-slate-500 mb-2">
-                        Digunakan untuk membaca tulisan tangan &amp; tanda silang LJK siswa secara otomatis.
-                      </p>
-                      <div className="flex gap-1.5">
-                        <input
-                          type="password"
-                          value={customApiKey}
-                          onChange={(e) => setCustomApiKey(e.target.value)}
-                          placeholder="Tempel AIzaSy..."
-                          className="w-full px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
-                        <button
-                          type="button"
-                          disabled={isTestingApi}
-                          onClick={handleTestApiKey}
-                          className="px-4 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white text-xs font-bold shrink-0"
-                        >
-                          {isTestingApi ? '...' : 'Tes API'}
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80">
-                      <div className="flex items-center justify-between mb-2">
-                        <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                          <LucideIcon name="database" className="w-4 h-4 text-emerald-600" />
-                          URL Webhook Google Sheets
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => setShowScriptModal(true)}
-                          className="text-[11px] font-bold text-emerald-700 hover:underline"
-                        >
-                          Lihat Kode Script
-                        </button>
-                      </div>
+                    <p className="text-xs text-slate-500">
+                      Hubungkan ke Google Sheets pribadi agar rekap nilai langsung masuk ke tab <strong>MASTER_DATA</strong>, <strong>DASHBOARD_ANALISIS</strong> &amp; sinkron <strong>MASTER_SISWA</strong>.
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-2">
                       <input
                         type="url"
                         value={sheetWebhookUrl}
                         onChange={(e) => setSheetWebhookUrl(e.target.value)}
                         placeholder="https://script.google.com/macros/s/.../exec"
-                        className="w-full px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm font-mono text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs sm:text-sm font-mono focus:outline-none focus:ring-2 focus:ring-teal-500"
                       />
-                      <div className="mt-2.5 flex items-center justify-between gap-2">
-                        <span className={`text-[11px] font-bold ${masterStudents.length > 0 ? 'text-emerald-700' : 'text-amber-700'}`}>
-                          Master Siswa: {masterStudents.length} data
+                      <button
+                        type="button"
+                        disabled={isSyncingMasterStudents || !sheetWebhookUrl.trim()}
+                        onClick={() => syncMasterStudentsFromSheet(true)}
+                        title="Tarik daftar Nama, Nomor Peserta & Kelas resmi dari tab MASTER_SISWA di Google Sheet"
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-50 text-white text-xs font-bold shrink-0"
+                      >
+                        <LucideIcon name="refresh-cw" className={`w-3.5 h-3.5 ${isSyncingMasterStudents ? 'animate-spin' : ''}`} />
+                        <span>
+                          {isSyncingMasterStudents
+                            ? 'Menarik...'
+                            : `Tarik Master Siswa (${masterStudents.length})`}
                         </span>
-                        <button
-                          type="button"
-                          disabled={isSyncingMasterStudents}
-                          onClick={() => syncMasterStudentsFromSheet(true)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-[11px] font-bold"
-                        >
-                          <LucideIcon name="refresh-cw" className={`w-3 h-3 ${isSyncingMasterStudents ? 'animate-spin' : ''}`} />
-                          <span>{isSyncingMasterStudents ? 'Menarik...' : 'Tarik Master Siswa'}</span>
-                        </button>
-                      </div>
-                    </div>
-
-                    <div className="bg-slate-50 p-4 rounded-xl border border-slate-200/80">
-                      <div className="flex items-center justify-between mb-2">
-                        <label className="text-xs font-bold text-slate-700 flex items-center gap-1.5">
-                          <LucideIcon name="shield-check" className="w-4 h-4 text-emerald-600" />
-                          PIN Pengaman Aplikasi (4–6 Digit)
-                        </label>
-                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${appPin ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
-                          {appPin ? `Aktif (${appPin.length} digit)` : 'Nonaktif'}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-500 mb-2">
-                        Mengunci akses aplikasi saat dibuka di perangkat bersama.
-                      </p>
-                      <div className="flex gap-1.5">
-                        <input
-                          type="password"
-                          inputMode="numeric"
-                          maxLength={6}
-                          value={newPinDraft}
-                          onChange={(e) => setNewPinDraft(e.target.value.replace(/\D/g, ''))}
-                          placeholder="PIN baru (4-6 angka)"
-                          className="w-full px-3 py-2.5 rounded-lg border border-slate-300 bg-white text-xs sm:text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                        />
-                        <button
-                          type="button"
-                          onClick={handleUpdatePin}
-                          className="px-3.5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shrink-0"
-                        >
-                          Simpan
-                        </button>
-                        {appPin && (
-                          <button
-                            type="button"
-                            onClick={handleDisablePin}
-                            className="px-3 py-2.5 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold shrink-0"
-                          >
-                            Off
-                          </button>
-                        )}
-                      </div>
+                      </button>
                     </div>
                   </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+                  <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-3">
+                    <h2 className="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-2">
+                      <LucideIcon name="user-check" className="w-4 h-4 text-emerald-600" />
+                      Identitas Pengguna Aktif
+                    </h2>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-500 mb-1">Nama Guru</label>
+                        <input
+                          type="text"
+                          value={editTeacherName}
+                          onChange={(e) => setEditTeacherName(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-semibold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-500 mb-1">Asal Madrasah / Sekolah</label>
+                        <input
+                          type="text"
+                          value={editSchoolName}
+                          onChange={(e) => setEditSchoolName(e.target.value)}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-semibold"
+                        />
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSaveProfileEdit}
+                      className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                    >
+                      Simpan Perubahan Profil
+                    </button>
+                  </div>
+
+                  <div className="bg-white rounded-2xl shadow-xs border border-slate-200 p-4 sm:p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h2 className="text-sm sm:text-base font-bold text-slate-800 flex items-center gap-2">
+                        <LucideIcon name="lock" className="w-4 h-4 text-amber-600" />
+                        Keamanan PIN Aplikasi
+                      </h2>
+                      <span
+                        className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${
+                          appPin ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
+                        }`}
+                      >
+                        {appPin ? `Aktif (${appPin.length} Digit)` : 'Nonaktif'}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      PIN bawaan adalah <strong>000000</strong>. Ganti dengan PIN pribadi 4–6 angka untuk mengunci aplikasi saat Anda tinggalkan.
+                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        type="password"
+                        inputMode="numeric"
+                        maxLength={6}
+                        value={newPinDraft}
+                        onChange={(e) => setNewPinDraft(e.target.value.replace(/\D/g, ''))}
+                        placeholder="PIN baru (4-6 angka)"
+                        className="w-44 px-3 py-2 rounded-xl border border-slate-300 text-xs sm:text-sm font-mono tracking-widest"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleUpdatePin}
+                        className="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold"
+                      >
+                        Ubah PIN
+                      </button>
+                      {appPin && (
+                        <button
+                          type="button"
+                          onClick={handleDisablePin}
+                          className="px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold"
+                        >
+                          Matikan PIN
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bagian Dukungan Pengembang (Saweria) */}
+                <div className="bg-gradient-to-r from-amber-50 via-yellow-50 to-orange-50 rounded-2xl shadow-xs border border-amber-200 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="flex items-start gap-3">
+                    <div className="w-11 h-11 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+                      <LucideIcon name="coffee" className="w-6 h-6" />
+                    </div>
+                    <div>
+                      <h2 className="text-sm sm:text-base font-bold text-amber-950">
+                        Dukung Pengembangan Aplikasi KLJ
+                      </h2>
+                      <p className="text-xs text-amber-900/80 mt-0.5 leading-relaxed">
+                        Merasa terbantu dengan aplikasi korektor ini? Anda dapat memberikan dukungan sukarela melalui Saweria untuk membantu pemeliharaan dan pengembangan fitur baru.
+                      </p>
+                    </div>
+                  </div>
+                  <a
+                    href="https://saweria.co/mahfudhdimyati"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 active:scale-[0.99] text-white text-xs sm:text-sm font-extrabold shadow-sm transition-all shrink-0"
+                  >
+                    <LucideIcon name="heart" className="w-4 h-4 fill-current" />
+                    <span>Traktir via Saweria</span>
+                  </a>
                 </div>
               </div>
             )}
